@@ -32,6 +32,10 @@ public class PolicyData implements Cloneable {
     private Object requestPayload;
     private Object originalRecord;
 
+    // Populated on exec/calc task routes only; absent (@JsonInclude NON_NULL) on all other routes.
+    private String taskName;
+    private String taskFamily;
+
     @Override
     public PolicyData clone() {
         try {

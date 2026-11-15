@@ -142,6 +142,12 @@ public class PolicyDataBuilderRegistry {
         routeBuilderMap.put("deleteEntityById", builderWithoutPayload);
         // DELETE /entities/kind/{kindAlias}/{id}
         routeBuilderMap.put("deleteEntityByIdByKindAlias", builderWithoutPayload);
+
+        // exec/calc tasks — POST /entities/{id}/exec/{taskName} and kind-alias variants
+        routeBuilderMap.put("execEntityTask",            builderWithPayloadAndOriginal);
+        routeBuilderMap.put("execEntityTaskByKindAlias", builderWithPayloadAndOriginal);
+        routeBuilderMap.put("calcEntityTask",            builderWithPayloadAndOriginal);
+        routeBuilderMap.put("calcEntityTaskByKindAlias", builderWithPayloadAndOriginal);
     }
 
     private void mapListRoutes() {
@@ -209,6 +215,12 @@ public class PolicyDataBuilderRegistry {
         // GET /lists/kind/{kindAlias}/{id}/{hierarchyAlias}
         routeBuilderMap.put("findListHierarchyByKindAlias", builderWithoutPayload);
 
+        // exec/calc tasks — POST /lists/{id}/exec/{taskName} and kind-alias variants
+        routeBuilderMap.put("execListTask",            builderWithPayloadAndOriginal);
+        routeBuilderMap.put("execListTaskByKindAlias", builderWithPayloadAndOriginal);
+        routeBuilderMap.put("calcListTask",            builderWithPayloadAndOriginal);
+        routeBuilderMap.put("calcListTaskByKindAlias", builderWithPayloadAndOriginal);
+
         // DELETE - without payload
         // DELETE /lists/{id}
         routeBuilderMap.put("deleteListById", builderWithoutPayload);
@@ -268,6 +280,12 @@ public class PolicyDataBuilderRegistry {
         routeBuilderMap.put("deleteRelationById", builderWithoutPayload);
         // DELETE /relations/{kindAlias}/{id}
         routeBuilderMap.put("deleteRelationByIdByKindAlias", builderWithoutPayload);
+
+        // exec/calc tasks — POST /relations/{id}/exec/{taskName} and kind-alias variants
+        routeBuilderMap.put("execRelationTask",            builderWithPayloadAndOriginal);
+        routeBuilderMap.put("execRelationTaskByKindAlias", builderWithPayloadAndOriginal);
+        routeBuilderMap.put("calcRelationTask",            builderWithPayloadAndOriginal);
+        routeBuilderMap.put("calcRelationTaskByKindAlias", builderWithPayloadAndOriginal);
     }
 
     private void mapEntityReactionRoutes() {
@@ -345,6 +363,12 @@ public class PolicyDataBuilderRegistry {
         routeBuilderMap.put("deleteReactionsByEntityIdByKindAlias", builderForThroughWithoutPayload);
         // DELETE /entity-reactions/{kindAlias}/{id}
         routeBuilderMap.put("deleteEntityReactionByIdByKindAlias", builderWithoutPayload);
+
+        // exec/calc tasks — POST /entity-reactions/{id}/exec/{taskName} and kind-alias variants
+        routeBuilderMap.put("execEntityReactionTask",            builderWithPayloadAndOriginal);
+        routeBuilderMap.put("execEntityReactionTaskByKindAlias", builderWithPayloadAndOriginal);
+        routeBuilderMap.put("calcEntityReactionTask",            builderWithPayloadAndOriginal);
+        routeBuilderMap.put("calcEntityReactionTaskByKindAlias", builderWithPayloadAndOriginal);
     }
 
     private void mapListReactionRoutes() {
@@ -421,6 +445,12 @@ public class PolicyDataBuilderRegistry {
         routeBuilderMap.put("deleteReactionsByListIdByKindAlias", builderForThroughWithoutPayload);
         // DELETE /list-reactions/{kindAlias}/{id}
         routeBuilderMap.put("deleteListReactionByIdByKindAlias", builderWithoutPayload);
+
+        // exec/calc tasks — POST /list-reactions/{id}/exec/{taskName} and kind-alias variants
+        routeBuilderMap.put("execListReactionTask",            builderWithPayloadAndOriginal);
+        routeBuilderMap.put("execListReactionTaskByKindAlias", builderWithPayloadAndOriginal);
+        routeBuilderMap.put("calcListReactionTask",            builderWithPayloadAndOriginal);
+        routeBuilderMap.put("calcListReactionTaskByKindAlias", builderWithPayloadAndOriginal);
     }
 
     /**

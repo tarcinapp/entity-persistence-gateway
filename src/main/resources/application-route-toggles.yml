@@ -21,3 +21,36 @@
 #         "on":
 #         - tag3
 #         - tag4
+#
+# ── exec / calc task route toggle examples ───────────────────────────────────
+#
+# Disable ALL exec tasks across every record type:
+#   app.toggles.tags.off: [exec]
+#
+# Disable ALL calc tasks across every record type:
+#   app.toggles.tags.off: [calc]
+#
+# Disable exec tasks on entities only (generic + kind-alias):
+#   app.toggles.routes.off: [execEntityTask, execEntityTaskByKindAlias]
+#
+# Disable exec tasks on entities kind-alias routes only:
+#   app.toggles.routes.off: [execEntityTaskByKindAlias]
+#
+# Disable ALL task routes (exec and calc) across all record types:
+#   app.toggles.tags.off: [exec, calc]
+#
+# Keep calc enabled while disabling all write routes:
+#   app.toggles.tags.off: [write]
+#   app.toggles.tags.on:  [calc]
+#
+# Available exec/calc route IDs for per-route toggling:
+#   execEntityTask          execEntityTaskByKindAlias
+#   calcEntityTask          calcEntityTaskByKindAlias
+#   execListTask            execListTaskByKindAlias
+#   calcListTask            calcListTaskByKindAlias
+#   execRelationTask        execRelationTaskByKindAlias
+#   calcRelationTask        calcRelationTaskByKindAlias
+#   execEntityReactionTask  execEntityReactionTaskByKindAlias
+#   calcEntityReactionTask  calcEntityReactionTaskByKindAlias
+#   execListReactionTask    execListReactionTaskByKindAlias
+#   calcListReactionTask    calcListReactionTaskByKindAlias

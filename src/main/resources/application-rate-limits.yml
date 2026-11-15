@@ -82,6 +82,12 @@ app:
       findEntityParents:
         replenishRate: ${app.rate-limits.entities.default.replenishRate}
         burstCapacity: ${app.rate-limits.entities.default.burstCapacity}
+      execEntityTask:
+        replenishRate: ${app.rate-limits.entities.default.replenishRate}
+        burstCapacity: ${app.rate-limits.entities.default.burstCapacity}
+      calcEntityTask:
+        replenishRate: ${app.rate-limits.entities.default.replenishRate}
+        burstCapacity: ${app.rate-limits.entities.default.burstCapacity}
     lists:
       default:
         replenishRate: ${app.rate-limits.default.replenishRate}
@@ -119,6 +125,12 @@ app:
       findListParents:
         replenishRate: ${app.rate-limits.lists.default.replenishRate}
         burstCapacity: ${app.rate-limits.lists.default.burstCapacity}
+      execListTask:
+        replenishRate: ${app.rate-limits.lists.default.replenishRate}
+        burstCapacity: ${app.rate-limits.lists.default.burstCapacity}
+      calcListTask:
+        replenishRate: ${app.rate-limits.lists.default.replenishRate}
+        burstCapacity: ${app.rate-limits.lists.default.burstCapacity}
     relations:
       default:
         replenishRate: ${app.rate-limits.default.replenishRate}
@@ -145,6 +157,12 @@ app:
         replenishRate: ${app.rate-limits.relations.default.replenishRate}
         burstCapacity: ${app.rate-limits.relations.default.burstCapacity}
       deleteRelationById:
+        replenishRate: ${app.rate-limits.relations.default.replenishRate}
+        burstCapacity: ${app.rate-limits.relations.default.burstCapacity}
+      execRelationTask:
+        replenishRate: ${app.rate-limits.relations.default.replenishRate}
+        burstCapacity: ${app.rate-limits.relations.default.burstCapacity}
+      calcRelationTask:
         replenishRate: ${app.rate-limits.relations.default.replenishRate}
         burstCapacity: ${app.rate-limits.relations.default.burstCapacity}
     reactions:
@@ -215,6 +233,18 @@ app:
         replenishRate: ${app.rate-limits.reactions.default.replenishRate}
         burstCapacity: ${app.rate-limits.reactions.default.burstCapacity}
       findParentsByListReactionId:
+        replenishRate: ${app.rate-limits.reactions.default.replenishRate}
+        burstCapacity: ${app.rate-limits.reactions.default.burstCapacity}
+      execEntityReactionTask:
+        replenishRate: ${app.rate-limits.reactions.default.replenishRate}
+        burstCapacity: ${app.rate-limits.reactions.default.burstCapacity}
+      calcEntityReactionTask:
+        replenishRate: ${app.rate-limits.reactions.default.replenishRate}
+        burstCapacity: ${app.rate-limits.reactions.default.burstCapacity}
+      execListReactionTask:
+        replenishRate: ${app.rate-limits.reactions.default.replenishRate}
+        burstCapacity: ${app.rate-limits.reactions.default.burstCapacity}
+      calcListReactionTask:
         replenishRate: ${app.rate-limits.reactions.default.replenishRate}
         burstCapacity: ${app.rate-limits.reactions.default.burstCapacity}
     ping:

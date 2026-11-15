@@ -515,6 +515,88 @@ spring:
           - parents
           - collection
 
+      - id: execEntityTask
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entities}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.execAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: entities
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entities}/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.execAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}entities/${recordId}/exec/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.entities.execEntityTask.replenishRate}
+            burstCapacity: ${app.rate-limits.entities.execEntityTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/entities/exec/{taskName}/policy
+        - name: AcquireLockForExecTask
+          args:
+            waitTime: ${app.locks.entities.execTask.waitTime}
+            leaseTime: ${app.locks.entities.execTask.leaseTime}
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: entities
+          controllerName: entities
+          taskFamily: exec
+          connect-timeout: ${app.timeouts.entities.execEntityTask.connectTimeoutMs}
+          response-timeout: ${app.timeouts.entities.execEntityTask.responseTimeoutMs}
+          tags:
+          - post
+          - exec
+          - write
+          - manage
+          - entities
+          - generic
+          - by-id
+          - single-record
+      - id: calcEntityTask
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entities}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.calcAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: entities
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entities}/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.calcAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}entities/${recordId}/calc/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.entities.calcEntityTask.replenishRate}
+            burstCapacity: ${app.rate-limits.entities.calcEntityTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/entities/calc/{taskName}/policy
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: entities
+          controllerName: entities
+          taskFamily: calc
+          connect-timeout: ${app.timeouts.entities.calcEntityTask.connectTimeoutMs}
+          response-timeout: ${app.timeouts.entities.calcEntityTask.responseTimeoutMs}
+          tags:
+          - post
+          - calc
+          - read-only
+          - entities
+          - generic
+          - by-id
+          - single-record
+
       # list controller
       - id: createList
         uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
@@ -1023,6 +1105,88 @@ spring:
           - parents
           - collection
       
+      - id: execListTask
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.lists}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.execAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: lists
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.lists}/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.execAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}lists/${recordId}/exec/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.lists.execListTask.replenishRate}
+            burstCapacity: ${app.rate-limits.lists.execListTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/lists/exec/{taskName}/policy
+        - name: AcquireLockForExecTask
+          args:
+            waitTime: ${app.locks.lists.execTask.waitTime}
+            leaseTime: ${app.locks.lists.execTask.leaseTime}
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: lists
+          controllerName: lists
+          taskFamily: exec
+          connect-timeout: ${app.timeouts.lists.execListTask.connectTimeoutMs}
+          response-timeout: ${app.timeouts.lists.execListTask.responseTimeoutMs}
+          tags:
+          - post
+          - exec
+          - write
+          - manage
+          - lists
+          - generic
+          - by-id
+          - single-record
+      - id: calcListTask
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.lists}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.calcAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: lists
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.lists}/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.calcAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}lists/${recordId}/calc/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.lists.calcListTask.replenishRate}
+            burstCapacity: ${app.rate-limits.lists.calcListTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/lists/calc/{taskName}/policy
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: lists
+          controllerName: lists
+          taskFamily: calc
+          connect-timeout: ${app.timeouts.lists.calcListTask.connectTimeoutMs}
+          response-timeout: ${app.timeouts.lists.calcListTask.responseTimeoutMs}
+          tags:
+          - post
+          - calc
+          - read-only
+          - lists
+          - generic
+          - by-id
+          - single-record
+
       # relations controller
       - id: createRelation
         uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
@@ -1398,6 +1562,88 @@ spring:
           - by-id
           - single-record
       
+      - id: execRelationTask
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.relations}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.execAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: relations
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.relations}/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.execAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}relations/${recordId}/exec/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.relations.execRelationTask.replenishRate}
+            burstCapacity: ${app.rate-limits.relations.execRelationTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/relations/exec/{taskName}/policy
+        - name: AcquireLockForExecTask
+          args:
+            waitTime: ${app.locks.relations.execTask.waitTime}
+            leaseTime: ${app.locks.relations.execTask.leaseTime}
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: relations
+          controllerName: relations
+          taskFamily: exec
+          connect-timeout: ${app.timeouts.relations.execRelationTask.connectTimeoutMs}
+          response-timeout: ${app.timeouts.relations.execRelationTask.responseTimeoutMs}
+          tags:
+          - post
+          - exec
+          - write
+          - manage
+          - relations
+          - generic
+          - by-id
+          - single-record
+      - id: calcRelationTask
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.relations}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.calcAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: relations
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.relations}/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.calcAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}relations/${recordId}/calc/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.relations.calcRelationTask.replenishRate}
+            burstCapacity: ${app.rate-limits.relations.calcRelationTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/relations/calc/{taskName}/policy
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: relations
+          controllerName: relations
+          taskFamily: calc
+          connect-timeout: ${app.timeouts.relations.calcRelationTask.connectTimeoutMs}
+          response-timeout: ${app.timeouts.relations.calcRelationTask.responseTimeoutMs}
+          tags:
+          - post
+          - calc
+          - read-only
+          - relations
+          - generic
+          - by-id
+          - single-record
+
       # entity-reactions controller
       - id: createEntityReaction
         uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
@@ -1912,6 +2158,88 @@ spring:
           - collection
           - reaction
             
+      - id: execEntityReactionTask
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entityReactions}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.execAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: entityReactions
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entityReactions}/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.execAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}entity-reactions/${recordId}/exec/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.reactions.execEntityReactionTask.replenishRate}
+            burstCapacity: ${app.rate-limits.reactions.execEntityReactionTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/entityReactions/exec/{taskName}/policy
+        - name: AcquireLockForExecTask
+          args:
+            waitTime: ${app.locks.reactions.execTask.waitTime}
+            leaseTime: ${app.locks.reactions.execTask.leaseTime}
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: entityReactions
+          controllerName: entityReactions
+          taskFamily: exec
+          connect-timeout: ${app.timeouts.reactions.execEntityReactionTask.connectTimeoutMs}
+          response-timeout: ${app.timeouts.reactions.execEntityReactionTask.responseTimeoutMs}
+          tags:
+          - post
+          - exec
+          - write
+          - manage
+          - entityReactions
+          - generic
+          - by-id
+          - single-record
+      - id: calcEntityReactionTask
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entityReactions}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.calcAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: entityReactions
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entityReactions}/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.calcAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}entity-reactions/${recordId}/calc/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.reactions.calcEntityReactionTask.replenishRate}
+            burstCapacity: ${app.rate-limits.reactions.calcEntityReactionTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/entityReactions/calc/{taskName}/policy
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: entityReactions
+          controllerName: entityReactions
+          taskFamily: calc
+          connect-timeout: ${app.timeouts.reactions.calcEntityReactionTask.connectTimeoutMs}
+          response-timeout: ${app.timeouts.reactions.calcEntityReactionTask.responseTimeoutMs}
+          tags:
+          - post
+          - calc
+          - read-only
+          - entityReactions
+          - generic
+          - by-id
+          - single-record
+
       # reactions through entity controller
       - id: createReactionByEntityId
         uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
@@ -2613,6 +2941,88 @@ spring:
           - collection
           - reaction
       
+      - id: execListReactionTask
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.listReactions}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.execAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: listReactions
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.listReactions}/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.execAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}list-reactions/${recordId}/exec/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.reactions.execListReactionTask.replenishRate}
+            burstCapacity: ${app.rate-limits.reactions.execListReactionTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/listReactions/exec/{taskName}/policy
+        - name: AcquireLockForExecTask
+          args:
+            waitTime: ${app.locks.reactions.execTask.waitTime}
+            leaseTime: ${app.locks.reactions.execTask.leaseTime}
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: listReactions
+          controllerName: listReactions
+          taskFamily: exec
+          connect-timeout: ${app.timeouts.reactions.execListReactionTask.connectTimeoutMs}
+          response-timeout: ${app.timeouts.reactions.execListReactionTask.responseTimeoutMs}
+          tags:
+          - post
+          - exec
+          - write
+          - manage
+          - listReactions
+          - generic
+          - by-id
+          - single-record
+      - id: calcListReactionTask
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.listReactions}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.calcAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: listReactions
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.listReactions}/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.calcAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}list-reactions/${recordId}/calc/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.reactions.calcListReactionTask.replenishRate}
+            burstCapacity: ${app.rate-limits.reactions.calcListReactionTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/listReactions/calc/{taskName}/policy
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: listReactions
+          controllerName: listReactions
+          taskFamily: calc
+          connect-timeout: ${app.timeouts.reactions.calcListReactionTask.connectTimeoutMs}
+          response-timeout: ${app.timeouts.reactions.calcListReactionTask.responseTimeoutMs}
+          tags:
+          - post
+          - calc
+          - read-only
+          - listReactions
+          - generic
+          - by-id
+          - single-record
+
       # reactions through list controller
       - id: createReactionByListId
         uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
@@ -3773,6 +4183,98 @@ spring:
           - hierarchical
           - domain-driven
       
+      - id: execEntityTaskByKindAlias
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entities}/{kindAlias}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.execAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: DynamicTimeout
+          args:
+            connectTimeoutMs: ${app.timeouts.entities.execEntityTask.connectTimeoutMs}
+            responseTimeoutMs: ${app.timeouts.entities.execEntityTask.responseTimeoutMs}
+        - KindResolution
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: entitiesKindAlias
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entities}/(?<kindAlias>[^/]+)/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.execAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}entities/${recordId}/exec/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.entities.execEntityTask.replenishRate}
+            burstCapacity: ${app.rate-limits.entities.execEntityTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/entities/exec/{taskName}/policy
+        - name: AcquireLockForExecTask
+          args:
+            waitTime: ${app.locks.entities.execTask.waitTime}
+            leaseTime: ${app.locks.entities.execTask.leaseTime}
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: entities
+          controllerName: entitiesKindAlias
+          baseControllerName: entities
+          taskFamily: exec
+          tags:
+          - post
+          - exec
+          - write
+          - manage
+          - entities
+          - entitiesKindAlias
+          - kind-alias
+          - by-id
+          - single-record
+      - id: calcEntityTaskByKindAlias
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entities}/{kindAlias}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.calcAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: DynamicTimeout
+          args:
+            connectTimeoutMs: ${app.timeouts.entities.calcEntityTask.connectTimeoutMs}
+            responseTimeoutMs: ${app.timeouts.entities.calcEntityTask.responseTimeoutMs}
+        - KindResolution
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: entitiesKindAlias
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entities}/(?<kindAlias>[^/]+)/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.calcAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}entities/${recordId}/calc/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.entities.calcEntityTask.replenishRate}
+            burstCapacity: ${app.rate-limits.entities.calcEntityTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/entities/calc/{taskName}/policy
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: entities
+          controllerName: entitiesKindAlias
+          baseControllerName: entities
+          taskFamily: calc
+          tags:
+          - post
+          - calc
+          - read-only
+          - entities
+          - entitiesKindAlias
+          - kind-alias
+          - by-id
+          - single-record
+
       # list kind alias from root mapping
       - id: createListByKindAlias
         uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
@@ -4462,6 +4964,98 @@ spring:
           - hierarchical
           - domain-driven
       
+      - id: execListTaskByKindAlias
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.lists}/{kindAlias}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.execAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: DynamicTimeout
+          args:
+            connectTimeoutMs: ${app.timeouts.lists.execListTask.connectTimeoutMs}
+            responseTimeoutMs: ${app.timeouts.lists.execListTask.responseTimeoutMs}
+        - KindResolution
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: listsKindAlias
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.lists}/(?<kindAlias>[^/]+)/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.execAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}lists/${recordId}/exec/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.lists.execListTask.replenishRate}
+            burstCapacity: ${app.rate-limits.lists.execListTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/lists/exec/{taskName}/policy
+        - name: AcquireLockForExecTask
+          args:
+            waitTime: ${app.locks.lists.execTask.waitTime}
+            leaseTime: ${app.locks.lists.execTask.leaseTime}
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: lists
+          controllerName: listsKindAlias
+          baseControllerName: lists
+          taskFamily: exec
+          tags:
+          - post
+          - exec
+          - write
+          - manage
+          - lists
+          - listsKindAlias
+          - kind-alias
+          - by-id
+          - single-record
+      - id: calcListTaskByKindAlias
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.lists}/{kindAlias}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.calcAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: DynamicTimeout
+          args:
+            connectTimeoutMs: ${app.timeouts.lists.calcListTask.connectTimeoutMs}
+            responseTimeoutMs: ${app.timeouts.lists.calcListTask.responseTimeoutMs}
+        - KindResolution
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: listsKindAlias
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.lists}/(?<kindAlias>[^/]+)/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.calcAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}lists/${recordId}/calc/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.lists.calcListTask.replenishRate}
+            burstCapacity: ${app.rate-limits.lists.calcListTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/lists/calc/{taskName}/policy
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: lists
+          controllerName: listsKindAlias
+          baseControllerName: lists
+          taskFamily: calc
+          tags:
+          - post
+          - calc
+          - read-only
+          - lists
+          - listsKindAlias
+          - kind-alias
+          - by-id
+          - single-record
+
       # relations kind alias from root mapping
       - id: createRelationByKindAlias
         uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
@@ -4871,6 +5465,98 @@ spring:
           - by-id
           - single-record
       
+      - id: execRelationTaskByKindAlias
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.relations}/{kindAlias}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.execAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: DynamicTimeout
+          args:
+            connectTimeoutMs: ${app.timeouts.relations.execRelationTask.connectTimeoutMs}
+            responseTimeoutMs: ${app.timeouts.relations.execRelationTask.responseTimeoutMs}
+        - KindResolution
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: relationsKindAlias
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.relations}/(?<kindAlias>[^/]+)/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.execAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}relations/${recordId}/exec/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.relations.execRelationTask.replenishRate}
+            burstCapacity: ${app.rate-limits.relations.execRelationTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/relations/exec/{taskName}/policy
+        - name: AcquireLockForExecTask
+          args:
+            waitTime: ${app.locks.relations.execTask.waitTime}
+            leaseTime: ${app.locks.relations.execTask.leaseTime}
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: relations
+          controllerName: relationsKindAlias
+          baseControllerName: relations
+          taskFamily: exec
+          tags:
+          - post
+          - exec
+          - write
+          - manage
+          - relations
+          - relationsKindAlias
+          - kind-alias
+          - by-id
+          - single-record
+      - id: calcRelationTaskByKindAlias
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.relations}/{kindAlias}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.calcAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: DynamicTimeout
+          args:
+            connectTimeoutMs: ${app.timeouts.relations.calcRelationTask.connectTimeoutMs}
+            responseTimeoutMs: ${app.timeouts.relations.calcRelationTask.responseTimeoutMs}
+        - KindResolution
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: relationsKindAlias
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.relations}/(?<kindAlias>[^/]+)/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.calcAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}relations/${recordId}/calc/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.relations.calcRelationTask.replenishRate}
+            burstCapacity: ${app.rate-limits.relations.calcRelationTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/relations/calc/{taskName}/policy
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: relations
+          controllerName: relationsKindAlias
+          baseControllerName: relations
+          taskFamily: calc
+          tags:
+          - post
+          - calc
+          - read-only
+          - relations
+          - relationsKindAlias
+          - kind-alias
+          - by-id
+          - single-record
+
       # entity reactions kind alias from root mapping
       - id: createEntityReactionByKindAlias
         uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
@@ -5551,6 +6237,98 @@ spring:
           - hierarchical
           - domain-driven
 
+      - id: execEntityReactionTaskByKindAlias
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entityReactions}/{kindAlias}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.execAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: DynamicTimeout
+          args:
+            connectTimeoutMs: ${app.timeouts.reactions.execEntityReactionTask.connectTimeoutMs}
+            responseTimeoutMs: ${app.timeouts.reactions.execEntityReactionTask.responseTimeoutMs}
+        - KindResolution
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: entityReactionsKindAlias
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entityReactions}/(?<kindAlias>[^/]+)/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.execAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}entity-reactions/${recordId}/exec/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.reactions.execEntityReactionTask.replenishRate}
+            burstCapacity: ${app.rate-limits.reactions.execEntityReactionTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/entityReactions/exec/{taskName}/policy
+        - name: AcquireLockForExecTask
+          args:
+            waitTime: ${app.locks.reactions.execTask.waitTime}
+            leaseTime: ${app.locks.reactions.execTask.leaseTime}
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: entityReactions
+          controllerName: entityReactionsKindAlias
+          baseControllerName: entityReactions
+          taskFamily: exec
+          tags:
+          - post
+          - exec
+          - write
+          - manage
+          - entityReactions
+          - entityReactionsKindAlias
+          - kind-alias
+          - by-id
+          - single-record
+      - id: calcEntityReactionTaskByKindAlias
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entityReactions}/{kindAlias}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.calcAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: DynamicTimeout
+          args:
+            connectTimeoutMs: ${app.timeouts.reactions.calcEntityReactionTask.connectTimeoutMs}
+            responseTimeoutMs: ${app.timeouts.reactions.calcEntityReactionTask.responseTimeoutMs}
+        - KindResolution
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: entityReactionsKindAlias
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.entityReactions}/(?<kindAlias>[^/]+)/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.calcAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}entity-reactions/${recordId}/calc/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.reactions.calcEntityReactionTask.replenishRate}
+            burstCapacity: ${app.rate-limits.reactions.calcEntityReactionTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/entityReactions/calc/{taskName}/policy
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: entityReactions
+          controllerName: entityReactionsKindAlias
+          baseControllerName: entityReactions
+          taskFamily: calc
+          tags:
+          - post
+          - calc
+          - read-only
+          - entityReactions
+          - entityReactionsKindAlias
+          - kind-alias
+          - by-id
+          - single-record
+
       # list reactions kind alias from root mapping
       - id: createListReactionByKindAlias
         uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
@@ -6228,6 +7006,98 @@ spring:
           - kind-alias
           - hierarchical
           - domain-driven
+
+      - id: execListReactionTaskByKindAlias
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.listReactions}/{kindAlias}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.execAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: DynamicTimeout
+          args:
+            connectTimeoutMs: ${app.timeouts.reactions.execListReactionTask.connectTimeoutMs}
+            responseTimeoutMs: ${app.timeouts.reactions.execListReactionTask.responseTimeoutMs}
+        - KindResolution
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: listReactionsKindAlias
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.listReactions}/(?<kindAlias>[^/]+)/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.execAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}list-reactions/${recordId}/exec/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.reactions.execListReactionTask.replenishRate}
+            burstCapacity: ${app.rate-limits.reactions.execListReactionTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/listReactions/exec/{taskName}/policy
+        - name: AcquireLockForExecTask
+          args:
+            waitTime: ${app.locks.reactions.execTask.waitTime}
+            leaseTime: ${app.locks.reactions.execTask.leaseTime}
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: listReactions
+          controllerName: listReactionsKindAlias
+          baseControllerName: listReactions
+          taskFamily: exec
+          tags:
+          - post
+          - exec
+          - write
+          - manage
+          - listReactions
+          - listReactionsKindAlias
+          - kind-alias
+          - by-id
+          - single-record
+      - id: calcListReactionTaskByKindAlias
+        uri: ${app.outbound.routing-target.protocol}://${app.outbound.routing-target.host}:${app.outbound.routing-target.port}
+        predicates:
+        - Path=${app.inbound.baseUri}${app.inbound.controllerBasePaths.listReactions}/{kindAlias}/{recordId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}/${app.inbound.controllerBasePaths.calcAccessor}/{taskName}
+        - Method=POST
+        filters:
+        - name: DynamicTimeout
+          args:
+            connectTimeoutMs: ${app.timeouts.reactions.calcListReactionTask.connectTimeoutMs}
+            responseTimeoutMs: ${app.timeouts.reactions.calcListReactionTask.responseTimeoutMs}
+        - KindResolution
+        - name: CheckIfRouteEnabled
+          args:
+            controllerName: listReactionsKindAlias
+        - TaskResolution
+        - RewritePath=${app.inbound.baseUri}${app.inbound.controllerBasePaths.listReactions}/(?<kindAlias>[^/]+)/(?<recordId>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/${app.inbound.controllerBasePaths.calcAccessor}/(?<taskName>[^/]+),
+          ${app.outbound.routing-target.baseUri}list-reactions/${recordId}/calc/${taskName}
+        - AuthenticateRequest
+        - GenerateRequestId
+        - InjectAuthContextHeaders
+        - name: DynamicRateLimiter
+          args:
+            replenishRate: ${app.rate-limits.reactions.calcListReactionTask.replenishRate}
+            burstCapacity: ${app.rate-limits.reactions.calcListReactionTask.burstCapacity}
+        - ValidateTaskRequestBody
+        - name: AuthorizeRequest
+          args:
+            policyName: /policies/auth/routes/listReactions/calc/{taskName}/policy
+        - RemoveRequestHeader=Authorization
+        metadata:
+          recordType: listReactions
+          controllerName: listReactionsKindAlias
+          baseControllerName: listReactions
+          taskFamily: calc
+          tags:
+          - post
+          - calc
+          - read-only
+          - listReactions
+          - listReactionsKindAlias
+          - kind-alias
+          - by-id
+          - single-record
 
       # THROUGH KIND ALIAS ROUTES
       # Domain-projected through routes with dual kind alias resolution

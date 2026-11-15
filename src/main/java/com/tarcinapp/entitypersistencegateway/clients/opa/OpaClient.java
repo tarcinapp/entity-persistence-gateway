@@ -98,9 +98,14 @@ public class OpaClient implements IAuthorizationClient {
             .retrieve()
             .bodyToMono(PolicyResponse.class)
             .timeout(responseTimeout)
-            .map(PolicyResponse::getResult)
+            // Use flatMap instead of map so a null result (OPA undefined → {}) produces
+            // an empty Mono rather than a NullPointerException.
+            .flatMap(response -> {
+                PolicyResult result = response.getResult();
+                return result != null ? Mono.just(result) : Mono.empty();
+            })
             .retryWhen(Retry.backoff(2, Duration.ofMillis(50))
-                .filter(this::isRetryableException)) 
+                .filter(this::isRetryableException))
             .onErrorMap(this::handleError);
     }
 

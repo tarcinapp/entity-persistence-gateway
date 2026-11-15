@@ -88,6 +88,12 @@ app:
       findEntityParents:
         connectTimeoutMs: ${app.timeouts.entities.default.connectTimeoutMs}
         responseTimeoutMs: ${app.timeouts.entities.default.responseTimeoutMs}
+      execEntityTask:
+        connectTimeoutMs: ${app.timeouts.entities.default.connectTimeoutMs}
+        responseTimeoutMs: ${app.timeouts.entities.default.responseTimeoutMs}
+      calcEntityTask:
+        connectTimeoutMs: ${app.timeouts.entities.default.connectTimeoutMs}
+        responseTimeoutMs: ${app.timeouts.entities.default.responseTimeoutMs}
 
     lists:
       default:
@@ -127,6 +133,12 @@ app:
       findListParents:
         connectTimeoutMs: ${app.timeouts.lists.default.connectTimeoutMs}
         responseTimeoutMs: ${app.timeouts.lists.default.responseTimeoutMs}
+      execListTask:
+        connectTimeoutMs: ${app.timeouts.lists.default.connectTimeoutMs}
+        responseTimeoutMs: ${app.timeouts.lists.default.responseTimeoutMs}
+      calcListTask:
+        connectTimeoutMs: ${app.timeouts.lists.default.connectTimeoutMs}
+        responseTimeoutMs: ${app.timeouts.lists.default.responseTimeoutMs}
 
     relations:
       default:
@@ -155,6 +167,12 @@ app:
         connectTimeoutMs: ${app.timeouts.relations.default.connectTimeoutMs}
         responseTimeoutMs: ${app.timeouts.relations.default.responseTimeoutMs}
       deleteRelationById:
+        connectTimeoutMs: ${app.timeouts.relations.default.connectTimeoutMs}
+        responseTimeoutMs: ${app.timeouts.relations.default.responseTimeoutMs}
+      execRelationTask:
+        connectTimeoutMs: ${app.timeouts.relations.default.connectTimeoutMs}
+        responseTimeoutMs: ${app.timeouts.relations.default.responseTimeoutMs}
+      calcRelationTask:
         connectTimeoutMs: ${app.timeouts.relations.default.connectTimeoutMs}
         responseTimeoutMs: ${app.timeouts.relations.default.responseTimeoutMs}
 
@@ -227,6 +245,18 @@ app:
         connectTimeoutMs: ${app.timeouts.reactions.default.connectTimeoutMs}
         responseTimeoutMs: ${app.timeouts.reactions.default.responseTimeoutMs}
       findParentsByListReactionId:
+        connectTimeoutMs: ${app.timeouts.reactions.default.connectTimeoutMs}
+        responseTimeoutMs: ${app.timeouts.reactions.default.responseTimeoutMs}
+      execEntityReactionTask:
+        connectTimeoutMs: ${app.timeouts.reactions.default.connectTimeoutMs}
+        responseTimeoutMs: ${app.timeouts.reactions.default.responseTimeoutMs}
+      calcEntityReactionTask:
+        connectTimeoutMs: ${app.timeouts.reactions.default.connectTimeoutMs}
+        responseTimeoutMs: ${app.timeouts.reactions.default.responseTimeoutMs}
+      execListReactionTask:
+        connectTimeoutMs: ${app.timeouts.reactions.default.connectTimeoutMs}
+        responseTimeoutMs: ${app.timeouts.reactions.default.responseTimeoutMs}
+      calcListReactionTask:
         connectTimeoutMs: ${app.timeouts.reactions.default.connectTimeoutMs}
         responseTimeoutMs: ${app.timeouts.reactions.default.responseTimeoutMs}
 

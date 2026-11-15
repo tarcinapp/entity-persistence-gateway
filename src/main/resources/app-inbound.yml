@@ -32,6 +32,10 @@ app:
       entityReactionsParentsAccessor: ${app.inbound.controllerBasePaths.defaultParentsAccessor}
       listReactionsChildrenAccessor: ${app.inbound.controllerBasePaths.defaultChildrenAccessor}
       listReactionsParentsAccessor: ${app.inbound.controllerBasePaths.defaultParentsAccessor}
+      # Task-family accessor segments for exec/calc endpoints
+      # Role names always use the canonical "exec"/"calc" keywords regardless of these values.
+      execAccessor: exec   # rename to "do", "run", "trigger", etc.
+      calcAccessor: calc   # rename to "compute", "derive", "query", etc.
       
     # Number of trusted reverse proxies in front of the gateway.
     # Controls X-Forwarded-For resolution for IP-based rate limiting.
