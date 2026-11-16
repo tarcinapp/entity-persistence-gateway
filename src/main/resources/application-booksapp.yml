@@ -97,6 +97,106 @@ app:
                 "required": ["_name", "isbn"]
               }
 
+            tasks:
+              exec:
+                - name: merge
+                  description: "Merge two book records. The source book's data is merged into the target according to the chosen strategy, then the source record is removed."
+                  summary: "Merge a book with another"
+                  operationId: mergeBook
+                  tags:
+                    - Books
+                    - Operations
+                  requestSchema: |
+                    {
+                      "type": "object",
+                      "properties": {
+                        "targetId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "ID of the book to merge into (the surviving record)."
+                        },
+                        "strategy": {
+                          "type": "string",
+                          "enum": ["keep-source", "keep-target"],
+                          "description": "Field-level conflict resolution: keep source values or target values when both are non-null."
+                        }
+                      },
+                      "required": ["targetId"]
+                    }
+                  responseSchema: |
+                    {
+                      "type": "object",
+                      "properties": {
+                        "taskId":  { "type": "string", "format": "uuid", "description": "Idempotency token for this merge operation." },
+                        "status":  { "type": "string", "enum": ["accepted", "completed", "failed"] },
+                        "mergedId": { "type": "string", "format": "uuid", "description": "ID of the surviving record (equals targetId on success)." }
+                      }
+                    }
+
+                # Archive a book, preventing further edits without deletion.
+                - name: archive
+                  description: "Transition a book to the archived state. Archived books remain readable but cannot be modified."
+                  summary: "Archive a book"
+                  operationId: archiveBook
+                  tags:
+                    - Books
+                    - Operations
+                  responseSchema: |
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id":     { "type": "string", "format": "uuid" },
+                        "status": { "type": "string", "enum": ["archived"] }
+                      }
+                    }
+
+              calc:
+                - name: average-amount
+                  description: "Compute the average transaction amount recorded against this book record. Accepts an optional currency filter."
+                  summary: "Compute average transaction amount for a book"
+                  operationId: calcAverageAmountBook
+                  tags:
+                    - Books
+                    - Analytics
+                  requestSchema: |
+                    {
+                      "type": "object",
+                      "properties": {
+                        "currency": {
+                          "type": "string",
+                          "description": "ISO 4217 currency code to filter transactions (e.g. USD, EUR). Omit to aggregate across all currencies."
+                        }
+                      }
+                    }
+                  responseSchema: |
+                    {
+                      "type": "object",
+                      "properties": {
+                        "average":  { "type": "number",  "description": "Average transaction amount in the requested currency." },
+                        "count":    { "type": "integer", "description": "Number of transactions included in the average." },
+                        "currency": { "type": "string",  "description": "Currency of the returned average." }
+                      }
+                    }
+                - name: publish-eligibility
+                  description: "Evaluate whether this book record meets the minimum requirements for publication (ISBN valid, all required fields present, no active embargo)."
+                  summary: "Check publish eligibility for a book"
+                  operationId: calcPublishEligibilityBook
+                  tags:
+                    - Books
+                    - Analytics
+                  responseSchema: |
+                    {
+                      "type": "object",
+                      "properties": {
+                        "eligible": { "type": "boolean", "description": "true if the book may be published immediately." },
+                        "reasons":  {
+                          "type": "array",
+                          "items": { "type": "string" },
+                          "description": "Human-readable list of reasons blocking publication (empty when eligible=true)."
+                        }
+                      }
+                    }
+
             children:
               - alias: chapters
                 kind: chapter

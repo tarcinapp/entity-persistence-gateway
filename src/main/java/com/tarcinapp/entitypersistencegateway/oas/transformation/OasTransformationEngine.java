@@ -18,6 +18,7 @@ import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.parameters.Parameter;
+import io.swagger.v3.oas.models.parameters.RequestBody;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.servers.Server;
@@ -149,7 +150,13 @@ public class OasTransformationEngine {
     
     @Value("${app.inbound.controllerBasePaths.reactionsThroughList:reactions}")
     private String reactionsThroughListBasePath;
-    
+
+    @Value("${app.inbound.controllerBasePaths.execAccessor:exec}")
+    private String execAccessor;
+
+    @Value("${app.inbound.controllerBasePaths.calcAccessor:calc}")
+    private String calcAccessor;
+
     @Value("${app.shortcode:app}")
     private String appShortcode;
 
@@ -541,7 +548,10 @@ public class OasTransformationEngine {
         
         // 1b. Generate generic through routes (/entities/{id}/reactions, /lists/{id}/entities, etc.)
         generateGenericThroughRoutes(rawPaths, virtualizedPaths, baseUri);
-        
+
+        // 1c. Generate base-generic exec/calc task paths from controllers.{name}.tasks config
+        generateBaseControllerTaskPaths(virtualizedPaths, baseUri);
+
         // 2. THEN: Process each controller's aliases (domain-specific paths)
         openApiProperties.getControllers().forEach((controllerName, controllerConfig) -> {
             // Check if controller is disabled by toggles
@@ -558,21 +568,21 @@ public class OasTransformationEngine {
                 // Check if alias/tag is disabled by toggles
                 String tagName = capitalizeFirst(aliasConfig.getAlias());
                 if (isTagDisabled(tagName)) {
-                    log.debug("Skipping alias '{}' - tag '{}' disabled by toggles", 
+                    log.debug("Skipping alias '{}' - tag '{}' disabled by toggles",
                         aliasConfig.getAlias(), tagName);
                     return;
                 }
                 
                 // Skip entityReactions if tag is disabled
                 if ("entityReactions".equals(controllerName) && isTagDisabled("entityReactions")) {
-                    log.debug("Skipping entityReactions alias '{}' - 'entityReactions' tag is disabled", 
+                    log.debug("Skipping entityReactions alias '{}' - 'entityReactions' tag is disabled",
                         aliasConfig.getAlias());
                     return;
                 }
                 
                 // Skip listReactions if tag is disabled
                 if ("listReactions".equals(controllerName) && isTagDisabled("listReactions")) {
-                    log.debug("Skipping listReactions alias '{}' - 'listReactions' tag is disabled", 
+                    log.debug("Skipping listReactions alias '{}' - 'listReactions' tag is disabled",
                         aliasConfig.getAlias());
                     return;
                 }
@@ -606,6 +616,9 @@ public class OasTransformationEngine {
                         virtualizedPaths.addPathItem(fullPath, filtered);
                     }
                 });
+
+                // Generate alias-level exec/calc task paths from alias.tasks config
+                generateAliasTaskPaths(controllerName, aliasConfig, virtualizedPaths, baseUri);
             });
         });
         
@@ -6318,5 +6331,310 @@ public class OasTransformationEngine {
             case "listReactions":   return "LIST-REACTION";
             default: return null; // through routes, alias variants — no prefix filtering
         }
+    }
+
+    // ============================================================================
+    // EXEC / CALC TASK PATH GENERATION
+    // ============================================================================
+
+    /**
+     * Returns the umbrella gateway route ID for a task family and controller.
+     * E.g., controllerName="entities", family="exec" → "execEntityTask"
+     *       controllerName="entityReactions", family="calc" → "calcEntityReactionTask"
+     */
+    private String taskRouteId(String controllerName, String family) {
+        // Singular capitalized form of the controller: entities→Entity, entityReactions→EntityReaction
+        String singular = capitalizeFirst(singularize(controllerName));
+        return family + singular + "Task";
+    }
+
+    /**
+     * Returns the kind-alias umbrella gateway route ID for a task family and controller.
+     * E.g., controllerName="entities", family="exec" → "execEntityTaskByKindAlias"
+     */
+    private String taskKindAliasRouteId(String controllerName, String family) {
+        return taskRouteId(controllerName, family) + "ByKindAlias";
+    }
+
+    /**
+     * Generates exec/calc task paths for base-generic routes across all configured controllers.
+     * Reads from {@code controllers.{name}.tasks} in OpenApiProperties.
+     * Paths emitted: {@code /{controllerBasePath}/{id}/exec/{taskName}} for each declared task.
+     */
+    private void generateBaseControllerTaskPaths(Paths virtualizedPaths, String baseUri) {
+        openApiProperties.getControllers().forEach((controllerName, controllerConfig) -> {
+            if (isControllerDisabled(controllerName)) {
+                return;
+            }
+            if (controllerConfig.getTasks() == null) {
+                return;
+            }
+
+            String controllerBasePath = getInboundControllerBasePath(controllerName);
+            String tagName = capitalizeFirst(controllerBasePath.replace("-", " "));
+
+            generateTaskPathsForFamily(
+                controllerName, controllerConfig.getTasks(),
+                false, null, controllerBasePath, tagName,
+                virtualizedPaths, baseUri
+            );
+        });
+    }
+
+    /**
+     * Generates exec/calc task paths for a specific kind-alias context.
+     * Reads from {@code alias.tasks} in AliasConfig.
+     * Paths emitted: {@code /{controllerBasePath}/{alias}/{id}/exec/{taskName}}.
+     */
+    private void generateAliasTaskPaths(
+            String controllerName,
+            OpenApiProperties.AliasConfig aliasConfig,
+            Paths virtualizedPaths,
+            String baseUri) {
+
+        if (aliasConfig.getTasks() == null) {
+            return;
+        }
+
+        String controllerBasePath = getInboundControllerBasePath(controllerName);
+        String tagName = capitalizeFirst(aliasConfig.getAlias());
+
+        generateTaskPathsForFamily(
+            controllerName, aliasConfig.getTasks(),
+            true, aliasConfig.getAlias(), controllerBasePath, tagName,
+            virtualizedPaths, baseUri
+        );
+    }
+
+    /**
+     * Shared logic: iterates over exec and calc lists in a TaskFamilyConfig and
+     * emits one PathItem per task into {@code virtualizedPaths}.
+     *
+     * @param controllerName   e.g. "entities"
+     * @param tasks            the TaskFamilyConfig to iterate
+     * @param isKindAlias      true when generating alias-scoped paths
+     * @param aliasName        the alias name (e.g. "books") — null when isKindAlias=false
+     * @param controllerBasePath e.g. "entities", "entity-reactions"
+     * @param tagName          OAS tag for the generated operations
+     */
+    private void generateTaskPathsForFamily(
+            String controllerName,
+            OpenApiProperties.TaskFamilyConfig tasks,
+            boolean isKindAlias,
+            String aliasName,
+            String controllerBasePath,
+            String tagName,
+            Paths virtualizedPaths,
+            String baseUri) {
+
+        // exec tasks
+        if (tasks.getExec() != null) {
+            String umbrellaRouteId = isKindAlias
+                ? taskKindAliasRouteId(controllerName, "exec")
+                : taskRouteId(controllerName, "exec");
+
+            if (!isRouteDisabled(umbrellaRouteId) && !isRouteFilteredByTags(umbrellaRouteId)) {
+                for (OpenApiProperties.TaskConfig task : tasks.getExec()) {
+                    if (task.getName() == null || task.getName().isBlank()) continue;
+                    PathItem pi = buildTaskPathItem(
+                        controllerName, task, "exec",
+                        isKindAlias, aliasName, controllerBasePath, tagName, umbrellaRouteId
+                    );
+                    String fullPath = baseUri + buildTaskVirtualPath(
+                        controllerBasePath, isKindAlias, aliasName, execAccessor, task.getName()
+                    );
+                    if (!virtualizedPaths.containsKey(fullPath)) {
+                        pi.addExtension("x-gateway-controller", controllerName);
+                        virtualizedPaths.addPathItem(fullPath, pi);
+                        log.debug("Added exec task path: {}", fullPath);
+                    } else {
+                        log.warn("Duplicate exec task path: {}", fullPath);
+                    }
+                }
+            } else {
+                log.debug("Skipping exec task paths for controller='{}' alias='{}' - route '{}' disabled",
+                    controllerName, aliasName, umbrellaRouteId);
+            }
+        }
+
+        // calc tasks
+        if (tasks.getCalc() != null) {
+            String umbrellaRouteId = isKindAlias
+                ? taskKindAliasRouteId(controllerName, "calc")
+                : taskRouteId(controllerName, "calc");
+
+            if (!isRouteDisabled(umbrellaRouteId) && !isRouteFilteredByTags(umbrellaRouteId)) {
+                for (OpenApiProperties.TaskConfig task : tasks.getCalc()) {
+                    if (task.getName() == null || task.getName().isBlank()) continue;
+                    PathItem pi = buildTaskPathItem(
+                        controllerName, task, "calc",
+                        isKindAlias, aliasName, controllerBasePath, tagName, umbrellaRouteId
+                    );
+                    String fullPath = baseUri + buildTaskVirtualPath(
+                        controllerBasePath, isKindAlias, aliasName, calcAccessor, task.getName()
+                    );
+                    if (!virtualizedPaths.containsKey(fullPath)) {
+                        pi.addExtension("x-gateway-controller", controllerName);
+                        virtualizedPaths.addPathItem(fullPath, pi);
+                        log.debug("Added calc task path: {}", fullPath);
+                    } else {
+                        log.warn("Duplicate calc task path: {}", fullPath);
+                    }
+                }
+            } else {
+                log.debug("Skipping calc task paths for controller='{}' alias='{}' - route '{}' disabled",
+                    controllerName, aliasName, umbrellaRouteId);
+            }
+        }
+    }
+
+    /**
+     * Builds the virtual path segment (without base URI prefix) for a task endpoint.
+     *
+     * <p>Base-generic:  {@code /entities/{id}/exec/merge}</p>
+     * <p>Kind-alias:    {@code /entities/books/{id}/exec/merge}</p>
+     */
+    private String buildTaskVirtualPath(
+            String controllerBasePath,
+            boolean isKindAlias,
+            String aliasName,
+            String accessor,
+            String taskName) {
+
+        if (isKindAlias) {
+            return "/" + controllerBasePath + "/" + aliasName + "/{id}/" + accessor + "/" + taskName;
+        } else {
+            return "/" + controllerBasePath + "/{id}/" + accessor + "/" + taskName;
+        }
+    }
+
+    /**
+     * Builds an OAS {@link PathItem} carrying a single POST operation for the given task.
+     * The PathItem includes the {@code {id}} path parameter.
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private PathItem buildTaskPathItem(
+            String controllerName,
+            OpenApiProperties.TaskConfig task,
+            String family,
+            boolean isKindAlias,
+            String aliasName,
+            String controllerBasePath,
+            String tagName,
+            String umbrellaRouteId) {
+
+        PathItem pathItem = new PathItem();
+
+        // Path-level {id} parameter
+        io.swagger.v3.oas.models.parameters.Parameter idParam =
+            new io.swagger.v3.oas.models.parameters.PathParameter();
+        idParam.setName("id");
+        idParam.setRequired(true);
+        idParam.setDescription("Record identifier (UUID)");
+        Schema<String> idSchema = new Schema<>();
+        idSchema.setType("string");
+        idSchema.setFormat("uuid");
+        idParam.setSchema(idSchema);
+        pathItem.addParametersItem(idParam);
+
+        pathItem.setPost(buildTaskOperation(controllerName, task, family, isKindAlias, aliasName, tagName, umbrellaRouteId));
+        return pathItem;
+    }
+
+    /**
+     * Builds the OAS {@link Operation} for a task endpoint (POST).
+     * Applies task-level OAS extensions, requestBody, and responses as defined in TaskConfig.
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private Operation buildTaskOperation(
+            String controllerName,
+            OpenApiProperties.TaskConfig task,
+            String family,
+            boolean isKindAlias,
+            String aliasName,
+            String tagName,
+            String umbrellaRouteId) {
+
+        Operation op = new Operation();
+
+        // ── Operation ID ──────────────────────────────────────────────────────
+        String operationId = task.getOperationId();
+        if (operationId == null || operationId.isBlank()) {
+            // Auto-generate: exec/merge on books → execMergeBook
+            String singular = isKindAlias && aliasName != null
+                ? capitalizeFirst(singularize(aliasName))
+                : capitalizeFirst(singularize(controllerName));
+            operationId = family + capitalizeFirst(task.getName()) + singular;
+        }
+        op.setOperationId(operationId);
+
+        // ── Summary / Description ─────────────────────────────────────────────
+        String summary = task.getSummary();
+        if (summary == null || summary.isBlank()) {
+            String resourceLabel = isKindAlias && aliasName != null
+                ? capitalizeFirst(singularize(aliasName))
+                : capitalizeFirst(singularize(controllerName));
+            summary = "exec".equals(family)
+                ? "Execute '" + task.getName() + "' on " + resourceLabel
+                : "Calculate '" + task.getName() + "' for " + resourceLabel;
+        }
+        op.setSummary(summary);
+
+        if (task.getDescription() != null && !task.getDescription().isBlank()) {
+            op.setDescription(task.getDescription());
+        }
+
+        // ── Tags ──────────────────────────────────────────────────────────────
+        List<String> opTags = task.getTags() != null && !task.getTags().isEmpty()
+            ? new ArrayList<>(task.getTags())
+            : Collections.singletonList(tagName);
+        op.setTags(opTags);
+
+        // ── OAS extensions ───────────────────────────────────────────────────
+        op.addExtension("x-original-route-id", umbrellaRouteId);
+        op.addExtension("x-task-family", family);
+        op.addExtension("x-task-name", task.getName());
+
+        // ── Request body ──────────────────────────────────────────────────────
+        if (task.getRequestSchema() != null && !task.getRequestSchema().isBlank()) {
+            try {
+                JsonNode schemaNode = objectMapper.readTree(task.getRequestSchema());
+                Schema requestBodySchema = convertJsonNodeToSchema(schemaNode);
+                Content content = new Content();
+                MediaType mediaType = new MediaType();
+                mediaType.setSchema(requestBodySchema);
+                content.addMediaType("application/json", mediaType);
+                RequestBody requestBody = new RequestBody();
+                requestBody.setRequired(true);
+                requestBody.setContent(content);
+                op.setRequestBody(requestBody);
+            } catch (Exception e) {
+                log.warn("Failed to parse requestSchema for task '{}' on controller '{}': {}",
+                    task.getName(), controllerName, e.getMessage());
+            }
+        }
+
+        // ── Responses ────────────────────────────────────────────────────────
+        ApiResponses responses = new ApiResponses();
+        ApiResponse successResponse = new ApiResponse();
+        successResponse.setDescription("Successful operation");
+        if (task.getResponseSchema() != null && !task.getResponseSchema().isBlank()) {
+            try {
+                JsonNode schemaNode = objectMapper.readTree(task.getResponseSchema());
+                Schema responseSchema = convertJsonNodeToSchema(schemaNode);
+                Content content = new Content();
+                MediaType mediaType = new MediaType();
+                mediaType.setSchema(responseSchema);
+                content.addMediaType("application/json", mediaType);
+                successResponse.setContent(content);
+            } catch (Exception e) {
+                log.warn("Failed to parse responseSchema for task '{}' on controller '{}': {}",
+                    task.getName(), controllerName, e.getMessage());
+            }
+        }
+        responses.addApiResponse("200", successResponse);
+        op.setResponses(responses);
+
+        return op;
     }
 }
