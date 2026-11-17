@@ -319,7 +319,10 @@ public class OasTransformationEngine {
         
         // 6b. Add standard 403 Forbidden responses to all operations
         addForbiddenResponseToAllOperations(transformed);
-        
+
+        // 6c. Add X-Idempotency-Key header parameter to all POST operations
+        addIdempotencyHeaderToPostOperations(transformed);
+
         // 7. Fix broken $ref references (e.g., #/definitions/X → #/components/schemas/X)
         fixBrokenRefs(transformed);
         
@@ -2350,6 +2353,64 @@ public class OasTransformationEngine {
         }
     }
     
+    /**
+     * Adds the optional {@code X-Idempotency-Key} header parameter to every POST operation
+     * in the transformed OAS.
+     *
+     * <p>EPS checks this header on every POST create. If a record was already created with
+     * the supplied key it returns the existing record (HTTP 200) instead of creating a
+     * duplicate. The header is optional — omitting it leaves behaviour unchanged.</p>
+     */
+    private void addIdempotencyHeaderToPostOperations(OpenAPI openApi) {
+        if (openApi.getPaths() == null) {
+            return;
+        }
+
+        openApi.getPaths().forEach((path, pathItem) -> {
+            if (pathItem != null && pathItem.getPost() != null) {
+                addIdempotencyHeaderToOperation(pathItem.getPost());
+            }
+        });
+    }
+
+    /**
+     * Adds the {@code X-Idempotency-Key} header parameter to a single POST operation,
+     * skipping the addition if the parameter is already present.
+     */
+    private void addIdempotencyHeaderToOperation(Operation operation) {
+        if (operation == null) {
+            return;
+        }
+
+        if (operation.getParameters() == null) {
+            operation.setParameters(new ArrayList<>());
+        }
+
+        boolean alreadyPresent = operation.getParameters().stream()
+                .anyMatch(p -> "X-Idempotency-Key".equalsIgnoreCase(p.getName())
+                        && "header".equalsIgnoreCase(p.getIn()));
+
+        if (!alreadyPresent) {
+            Parameter idempotencyParam = new Parameter();
+            idempotencyParam.setName("X-Idempotency-Key");
+            idempotencyParam.setIn("header");
+            idempotencyParam.setRequired(false);
+            idempotencyParam.setDescription(
+                    "Optional idempotency key (UUID v4 recommended). " +
+                    "If provided and a record was previously created with this key, " +
+                    "the original record is returned (HTTP 200) instead of creating a duplicate. " +
+                    "Safe to retry on network failure.");
+
+            Schema<String> schema = new Schema<>();
+            schema.setType("string");
+            schema.setFormat("uuid");
+            schema.setExample("7f1f2bd1-9bde-4c47-b285-32c7e4c9a3fa");
+            idempotencyParam.setSchema(schema);
+
+            operation.getParameters().add(idempotencyParam);
+        }
+    }
+
     /**
      * Cleans up a schema by removing tsType references from descriptions
      * and removing x-typescript-type extensions.
