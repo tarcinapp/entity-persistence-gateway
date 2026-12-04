@@ -1,10 +1,10 @@
-FROM maven:3.8.4-openjdk-17 AS builder
+FROM maven:3.9-eclipse-temurin-21 AS builder
 COPY . /workspace/
 WORKDIR /workspace
 RUN mvn package -Dmaven.test.skip=true
 
 
-FROM azul/zulu-openjdk:17-jre-headless-latest
+FROM azul/zulu-openjdk:21-jre-headless-latest
 
 COPY --from=builder /workspace/target/*.jar  /opt/app.jar
 WORKDIR /opt
