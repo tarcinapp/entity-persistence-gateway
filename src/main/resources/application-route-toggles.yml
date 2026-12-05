@@ -54,3 +54,9 @@
 #   calcEntityReactionTask  calcEntityReactionTaskByKindAlias
 #   execListReactionTask    execListReactionTaskByKindAlias
 #   calcListReactionTask    calcListReactionTaskByKindAlias
+
+app:
+  toggles:
+    tags:
+      "off":
+      - hierarchical
