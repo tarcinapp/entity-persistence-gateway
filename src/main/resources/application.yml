@@ -111,6 +111,7 @@ spring:
         cors-configurations:
           '[/**]':
             allowed-origins: ${app.inbound.cors.allowedOrigins}
+            allowed-origin-patterns: ${app.inbound.cors.allowedOriginPatterns}
             allowed-methods: ${app.inbound.cors.allowedMethods}
             allowed-headers: ${app.inbound.cors.allowedHeaders}
             exposed-headers: ${app.inbound.cors.exposedHeaders}

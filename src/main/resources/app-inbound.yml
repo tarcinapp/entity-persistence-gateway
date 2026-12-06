@@ -33,7 +33,6 @@ app:
       listReactionsChildrenAccessor: ${app.inbound.controllerBasePaths.defaultChildrenAccessor}
       listReactionsParentsAccessor: ${app.inbound.controllerBasePaths.defaultParentsAccessor}
       # Task-family accessor segments for exec/calc endpoints
-      # Role names always use the canonical "exec"/"calc" keywords regardless of these values.
       execAccessor: exec   # rename to "do", "run", "trigger", etc.
       calcAccessor: calc   # rename to "compute", "derive", "query", etc.
       
@@ -43,7 +42,8 @@ app:
     trustedProxyCount: 0
 
     cors:
-      allowedOrigins: "http://localhost:8080"
+      allowedOrigins: ""
+      allowedOriginPatterns: ""
       allowedMethods: "GET,POST,PUT,PATCH,DELETE,OPTIONS,HEAD"
       allowedHeaders: "Accept,Accept-Language,Authorization,Cache-Control,Connection,Content-Type,Host,Origin,Pragma,Referer,User-Agent,If-Match,If-None-Match,If-Modified-Since,If-Unmodified-Since,X-Requested-With,X-XSRF-TOKEN,X-Geolocation,${app.requestId}"
       exposedHeaders: "Date,Content-Type,Content-Length,Content-Disposition,Location,ETag,Link,X-Total-Count,X-Page-Count,Retry-After,X-Cache-Status,${app.requestId}"
