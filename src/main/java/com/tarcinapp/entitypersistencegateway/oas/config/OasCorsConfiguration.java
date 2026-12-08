@@ -9,6 +9,7 @@ import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import org.springframework.web.reactive.function.server.support.RouterFunctionMapping;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Configures CORS on RouterFunctionMapping for OAS endpoints.
@@ -31,6 +32,9 @@ public class OasCorsConfiguration {
     @Value("${app.inbound.cors.allowedOrigins}")
     private List<String> allowedOrigins;
 
+    @Value("${app.inbound.cors.allowedOriginPatterns}")
+    private List<String> allowedOriginPatterns;
+
     @Value("${app.inbound.cors.allowedMethods}")
     private List<String> allowedMethods;
 
@@ -50,6 +54,14 @@ public class OasCorsConfiguration {
     public void configureRouterFunctionMappingCors(RouterFunctionMapping routerFunctionMapping) {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(allowedOrigins);
+        // Filter out empty strings — an empty allowedOriginPatterns config value
+        // binds to [""] which CorsConfiguration rejects as an invalid pattern.
+        List<String> effectivePatterns = allowedOriginPatterns.stream()
+                .filter(p -> p != null && !p.isBlank())
+                .collect(Collectors.toList());
+        if (!effectivePatterns.isEmpty()) {
+            config.setAllowedOriginPatterns(effectivePatterns);
+        }
         config.setAllowedMethods(allowedMethods);
         config.setAllowedHeaders(allowedHeaders);
         config.setExposedHeaders(exposedHeaders);
