@@ -1214,26 +1214,41 @@ public class OasTransformationEngine {
      * @return The KindAlias route ID (e.g., findEntityChildrenByKindAlias)
      */
     private String mapHierarchyOperationToKindAliasRouteId(String backendOpId, String baseController, String relationType, String httpMethod) {
-        // Normalize controller name to singular capitalized form
+        // Reactions use a different naming convention from entities/lists
+        if ("entityReactions".equals(baseController)) {
+            if ("children".equals(relationType)) {
+                if ("get".equalsIgnoreCase(httpMethod)) return "findChildrenEntityReactionsByReactionIdByKindAlias";
+                if ("post".equalsIgnoreCase(httpMethod)) return "createChildEntityReactionByKindAlias";
+            } else if ("parents".equals(relationType)) {
+                if ("get".equalsIgnoreCase(httpMethod)) return "findParentsByEntityReactionIdByKindAlias";
+            }
+        }
+        if ("listReactions".equals(baseController)) {
+            if ("children".equals(relationType)) {
+                if ("get".equalsIgnoreCase(httpMethod)) return "findChildrenListReactionsByReactionIdByKindAlias";
+                if ("post".equalsIgnoreCase(httpMethod)) return "createChildListReactionByKindAlias";
+            } else if ("parents".equals(relationType)) {
+                if ("get".equalsIgnoreCase(httpMethod)) return "findParentsByListReactionIdByKindAlias";
+            }
+        }
+
+        // Entities and lists follow the regular capitalizeFirst(singularize(controller)) pattern
         String controllerSingular = capitalizeFirst(singularize(baseController));
         
         if ("children".equals(relationType)) {
             if ("get".equalsIgnoreCase(httpMethod)) {
-                // findChildrenByEntityId → findEntityChildrenByKindAlias
                 return "find" + controllerSingular + "ChildrenByKindAlias";
             } else if ("post".equalsIgnoreCase(httpMethod)) {
-                // createChildEntity → createEntityChildByKindAlias
                 return "create" + controllerSingular + "ChildByKindAlias";
             }
         } else if ("parents".equals(relationType)) {
             if ("get".equalsIgnoreCase(httpMethod)) {
-                // findParentsByEntityId → findEntityParentsByKindAlias
                 return "find" + controllerSingular + "ParentsByKindAlias";
             }
         }
         
         // Fallback for unknown combinations
-        log.warn("Unknown hierarchy operation mapping: backendOpId={}, controller={}, relationType={}, httpMethod={}", 
+        log.warn("Unknown hierarchy operation mapping: backendOpId={}, controller={}, relationType={}, httpMethod={}",
             backendOpId, baseController, relationType, httpMethod);
         return backendOpId;
     }
@@ -2014,9 +2029,9 @@ public class OasTransformationEngine {
         if (backendOperationId.equals("deleteEntityReactionById")) return "deleteEntityReactionByIdByKindAlias";
         if (backendOperationId.equals("countEntityReactions")) return "countEntityReactionsByKindAlias";
         if (backendOperationId.equals("updateEntityReactions")) return "updateAllEntityReactionsByKindAlias";
-        if (backendOperationId.equals("findChildrenByEntityReactionId")) return "findEntityReactionChildrenByKindAlias";
-        if (backendOperationId.equals("createChildEntityReaction")) return "createEntityReactionChildByKindAlias";
-        if (backendOperationId.equals("findParentsByEntityReactionId")) return "findEntityReactionParentsByKindAlias";
+        if (backendOperationId.equals("findChildrenByEntityReactionId")) return "findChildrenEntityReactionsByReactionIdByKindAlias";
+        if (backendOperationId.equals("createChildEntityReaction")) return "createChildEntityReactionByKindAlias";
+        if (backendOperationId.equals("findParentsByEntityReactionId")) return "findParentsByEntityReactionIdByKindAlias";
         
         // List Reactions
         if (backendOperationId.equals("findListReactions")) return "findAllListReactionsByKindAlias";
@@ -2027,9 +2042,9 @@ public class OasTransformationEngine {
         if (backendOperationId.equals("deleteListReactionById")) return "deleteListReactionByIdByKindAlias";
         if (backendOperationId.equals("countListReactions")) return "countListReactionsByKindAlias";
         if (backendOperationId.equals("updateListReactions")) return "updateAllListReactionsByKindAlias";
-        if (backendOperationId.equals("findChildrenByListReactionId")) return "findListReactionChildrenByKindAlias";
-        if (backendOperationId.equals("createChildListReaction")) return "createListReactionChildByKindAlias";
-        if (backendOperationId.equals("findParentsByListReactionId")) return "findListReactionParentsByKindAlias";
+        if (backendOperationId.equals("findChildrenByListReactionId")) return "findChildrenListReactionsByReactionIdByKindAlias";
+        if (backendOperationId.equals("createChildListReaction")) return "createChildListReactionByKindAlias";
+        if (backendOperationId.equals("findParentsByListReactionId")) return "findParentsByListReactionIdByKindAlias";
         
         // Unknown - return original (will likely fail metadata lookup, which is correct behavior)
         log.warn("No KindAlias route mapping found for backend operationId: {}", backendOperationId);
