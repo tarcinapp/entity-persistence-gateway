@@ -52,38 +52,88 @@ spring:
     import:
       # Authentication and authorization settings
       - classpath:application-auth.yml
+      # Override: mount /opt/config/application-auth.yml to activate
+      - optional:file:config/application-auth.yml
+
       # Inbound HTTP server configuration
       - classpath:app-inbound.yml
+      # Override: mount /opt/config/app-inbound.yml to activate
+      - optional:file:config/app-inbound.yml
+
       # Outbound service connections and dependencies
       - classpath:app-outbound.yml
+      # Override: mount /opt/config/app-outbound.yml to activate
+      - optional:file:config/app-outbound.yml
+
       # Request and response timeout configurations
       - classpath:application-timeouts.yml
+      # Override: mount /opt/config/application-timeouts.yml to activate
+      - optional:file:config/application-timeouts.yml
+
       # Dynamic route definitions for gateway
       - classpath:application-routes.yml
+      # Override: mount /opt/config/application-routes.yml to activate
+      - optional:file:config/application-routes.yml
+
       # Toggles for enabling/disabling routes
       - classpath:application-route-toggles.yml
+      # Override: mount /opt/config/application-route-toggles.yml to activate
+      - optional:file:config/application-route-toggles.yml
+
       # Logging configuration and levels
       - classpath:application-logging.yml
+      # Override: mount /opt/config/application-logging.yml to activate
+      - optional:file:config/application-logging.yml
+
       # Fieldset definitions for simpler field selection
       - classpath:application-fieldsets.yml
+      # Override: mount /opt/config/application-fieldsets.yml to activate
+      - optional:file:config/application-fieldsets.yml
+
       # Simpler queries configuration
       - classpath:application-queries.yml
+      # Override: mount /opt/config/application-queries.yml to activate
+      - optional:file:config/application-queries.yml
+
       # Request payload size limits
       - classpath:application-request-sizes.yml
+      # Override: mount /opt/config/application-request-sizes.yml to activate
+      - optional:file:config/application-request-sizes.yml
+
       # API rate limiting and throttling rules
       - classpath:application-rate-limits.yml
+      # Override: mount /opt/config/application-rate-limits.yml to activate
+      - optional:file:config/application-rate-limits.yml
+
       # Distributed locking configuration
       - classpath:application-locks.yml
+      # Override: mount /opt/config/application-locks.yml to activate
+      - optional:file:config/application-locks.yml
+
       # Local caching strategies and TTL settings
       - classpath:application-local-caching.yml
+      # Override: mount /opt/config/application-local-caching.yml to activate
+      - optional:file:config/application-local-caching.yml
+
       # Actuator and health check endpoints
       - classpath:application-management.yml
+      # Override: mount /opt/config/application-management.yml to activate
+      - optional:file:config/application-management.yml
+
       # JMX monitoring and metrics exposure
       - classpath:application-jmx.yml
+      # Override: mount /opt/config/application-jmx.yml to activate
+      - optional:file:config/application-jmx.yml
+
       # OAS configuration (servers, title, version, contact)
       - classpath:app-oas.yml
+      # Override: mount /opt/config/app-oas.yml to activate
+      - optional:file:config/app-oas.yml
+
       # OpenAPI specification generation settings
       - classpath:application-oas-orchestrator.yml
+      # Override: mount /opt/config/application-oas-orchestrator.yml to activate
+      - optional:file:config/application-oas-orchestrator.yml
 
   application:
     name: ${app.name}
