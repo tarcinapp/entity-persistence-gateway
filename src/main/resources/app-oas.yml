@@ -229,11 +229,42 @@ app:
       email: "support@tarcinapp.com"
       url: "https://tarcinapp.com"
     
+    # ----------------------------------------------------------------
+    # OPERATOR NOTICE — servers[0].url must reflect the PUBLIC address
+    # ----------------------------------------------------------------
+    # Set servers[0].url to the URL clients actually use to reach this
+    # API — including any reverse proxy (TIP) address and prefix.
+    #
+    # This value is embedded verbatim in the generated OpenAPI spec.
+    # Any client that reads the spec (SDK generators, Swagger UI,
+    # Postman, curl --location) will use it as the base URL for every
+    # call.  An incorrect value here produces a spec that documents a
+    # different address than the one that is actually reachable.
+    #
+    # Rules:
+    #   • When deployed behind tarcinapp-ingress-proxy (TIP):
+    #       Set to TIP's public host + TIP_API_PREFIX (without trailing /)
+    #       e.g. TIP on localhost:80 with TIP_API_PREFIX=/api/
+    #            → servers[0].url: "http://localhost/api"
+    #       e.g. TIP on localhost:80 with TIP_API_PREFIX=/
+    #            → servers[0].url: "http://localhost"
+    #   • When EPG is accessed directly (no TIP, local dev / CI):
+    #       Set to EPG's host:port
+    #       e.g. servers[0].url: "http://localhost:8081"
+    #   • Production behind a load balancer / CDN:
+    #       Set to the canonical public HTTPS URL
+    #       e.g. servers[0].url: "https://api.myapp.com"
+    #
+    # This value does NOT affect EPG's routing behaviour at runtime —
+    # it is metadata only.  The value is overridden per-deployment via
+    # the /opt/config/app-oas.yml volume mount (examples provide their
+    # own app-oas.yml that sets the correct value for their topology).
+    # ----------------------------------------------------------------
     servers:
       - url: "https://api.tarcinapp.com"
         description: "Production Environment"
       - url: "http://localhost:8081"
-        description: "Local Development"
+        description: "Local Development (direct EPG access, no TIP)"
 
     # ----------------------------------------------------------------
     # 2. CONTROLLER DEFINITIONS (REFERENCE)
