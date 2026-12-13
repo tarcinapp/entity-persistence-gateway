@@ -188,8 +188,8 @@ public class OpenApiProperties {
         private String requestSchema;
         private String responseSchema;
         private Boolean validationEnabled;
-        private List<AliasConfig> children = new ArrayList<>();
-        private List<AliasConfig> parents = new ArrayList<>();
+        private List<AliasConfig> children = null;
+        private List<AliasConfig> parents = null;
         private ThroughConfig through;
         private Map<String, RouteConfig> routes = new HashMap<>();
         /** Alias-level task declarations. Consumed by TaskResolution on exec/calcEntityTaskByKindAlias routes. */

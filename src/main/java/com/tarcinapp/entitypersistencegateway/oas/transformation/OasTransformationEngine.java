@@ -1008,15 +1008,18 @@ public class OasTransformationEngine {
         
         // The tag for all nested resources is the ROOT parent's alias
         String parentTagName = capitalizeFirst(rootParentAlias.getAlias());
-        
+
         // Children paths: /entities/{id}/children → /books/{id}/chapters
+        // children == null   → field absent in YAML → generate synthetic /children path
+        // children non-null, empty → children: [] in YAML → explicit opt-out, no synthetic path
+        // children non-null, non-empty → iterate explicit child aliases
         if (aliasConfig.getChildren() != null && !aliasConfig.getChildren().isEmpty()) {
             PathItem childrenPathItem = rawPaths.get(backendPrefix + "/{id}/children");
             
             for (AliasConfig childAlias : aliasConfig.getChildren()) {
                 if (childrenPathItem != null) {
                     PathItem transformed = transformPathItemForHierarchy(
-                        childrenPathItem, childAlias, controllerName, 
+                        childrenPathItem, childAlias, controllerName,
                         parentTagName, aliasConfig, "children"
                     );
                     injectKindParameter(transformed, childAlias.getKind());
@@ -1028,16 +1031,15 @@ public class OasTransformationEngine {
                 // Recursively process nested hierarchies (children of children)
                 // Keep the same root parent for consistent tagging
                 result.addAll(generateHierarchyPaths(
-                    backendPrefix + "/{id}/children", 
-                    childAlias, 
-                    rawPaths, 
+                    backendPrefix + "/{id}/children",
+                    childAlias,
+                    rawPaths,
                     controllerName,
                     rootParentAlias  // Keep root parent for tag consistency
                 ));
             }
-        } else {
-            // Default children path when no explicit children are configured
-            // The route works at runtime, so the OAS should document it
+        } else if (aliasConfig.getChildren() == null) {
+            // No children field at all — generate default synthetic /children path
             PathItem childrenPathItem = rawPaths.get(backendPrefix + "/{id}/children");
             if (childrenPathItem != null) {
                 AliasConfig syntheticChildAlias = new AliasConfig();
@@ -1050,6 +1052,7 @@ public class OasTransformationEngine {
                 result.add(new TransformedPath(virtualPath, transformed));
             }
         }
+        // else: children is non-null but empty (children: []) → explicit opt-out, skip
         
         // Parents paths: /entities/{id}/parents → /books/{id}/authors
         if (aliasConfig.getParents() != null && !aliasConfig.getParents().isEmpty()) {
@@ -1067,9 +1070,8 @@ public class OasTransformationEngine {
                     result.add(new TransformedPath(virtualPath, transformed));
                 }
             }
-        } else {
-            // Default parents path when no explicit parents are configured
-            // The route works at runtime, so the OAS should document it
+        } else if (aliasConfig.getParents() == null) {
+            // No parents field at all — generate default synthetic /parents path
             PathItem parentsPathItem = rawPaths.get(backendPrefix + "/{id}/parents");
             if (parentsPathItem != null) {
                 AliasConfig syntheticParentAlias = new AliasConfig();
@@ -1082,6 +1084,7 @@ public class OasTransformationEngine {
                 result.add(new TransformedPath(virtualPath, transformed));
             }
         }
+        // else: parents is non-null but empty (parents: []) → explicit opt-out, skip
         
         return result;
     }
