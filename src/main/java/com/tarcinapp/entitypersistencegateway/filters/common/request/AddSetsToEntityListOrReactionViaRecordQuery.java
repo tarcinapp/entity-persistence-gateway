@@ -121,6 +121,8 @@ public class AddSetsToEntityListOrReactionViaRecordQuery
                         if (recordType != null) {
                                 prefixedRolesStream = Stream.concat(prefixedRolesStream,
                                                 Stream.of(
+                                                                appShortcode + "." + recordType + ".admin",
+                                                                appShortcode + "." + recordType + ".editor",
                                                                 appShortcode + "." + recordType + ".find.admin",
                                                                 appShortcode + "." + recordType + ".find.editor"));
                         }
