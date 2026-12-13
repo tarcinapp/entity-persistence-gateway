@@ -126,7 +126,7 @@ public class AuthorizeRequest extends AbstractGatewayFilterFactory<AuthorizeRequ
 
         return authorizationClient.executePolicy(policyData)
                 .flatMap((PolicyResult result) -> Mono.just(result.isAllow()))
-                .switchIfEmpty(handleUndefined(policyData, resolvedPolicyName, taskCtx));
+                .switchIfEmpty(Mono.defer(() -> handleUndefined(policyData, resolvedPolicyName, taskCtx)));
     }
 
     /**

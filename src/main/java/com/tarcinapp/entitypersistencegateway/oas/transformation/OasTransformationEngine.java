@@ -1125,7 +1125,7 @@ public class OasTransformationEngine {
             // Determine the base route ID for route-level schema lookup (e.g., findEntityChildren)
             String baseRouteId = mapHttpMethodToHierarchyRouteId(baseController, relationType, "get");
             
-            if (!isKindAliasOperationFilteredByTags(kindAliasRouteId, backendOpId)) {
+            if (!isKindAliasOperationDisabled(kindAliasRouteId, backendOpId)) {
                 transformed.setGet(transformHierarchyOperation(
                     original.getGet(), childAlias, parentAlias, parentTagName, "get", relationType, baseRouteId
                 ));
@@ -1136,7 +1136,7 @@ public class OasTransformationEngine {
             String kindAliasRouteId = mapHierarchyOperationToKindAliasRouteId(backendOpId, baseController, relationType, "post");
             String baseRouteId = mapHttpMethodToHierarchyRouteId(baseController, relationType, "post");
             
-            if (!isKindAliasOperationFilteredByTags(kindAliasRouteId, backendOpId)) {
+            if (!isKindAliasOperationDisabled(kindAliasRouteId, backendOpId)) {
                 transformed.setPost(transformHierarchyOperation(
                     original.getPost(), childAlias, parentAlias, parentTagName, "post", relationType, baseRouteId
                 ));
@@ -1147,7 +1147,7 @@ public class OasTransformationEngine {
             String kindAliasRouteId = mapHierarchyOperationToKindAliasRouteId(backendOpId, baseController, relationType, "put");
             String baseRouteId = mapHttpMethodToHierarchyRouteId(baseController, relationType, "put");
             
-            if (!isKindAliasOperationFilteredByTags(kindAliasRouteId, backendOpId)) {
+            if (!isKindAliasOperationDisabled(kindAliasRouteId, backendOpId)) {
                 transformed.setPut(transformHierarchyOperation(
                     original.getPut(), childAlias, parentAlias, parentTagName, "put", relationType, baseRouteId
                 ));
@@ -1158,7 +1158,7 @@ public class OasTransformationEngine {
             String kindAliasRouteId = mapHierarchyOperationToKindAliasRouteId(backendOpId, baseController, relationType, "patch");
             String baseRouteId = mapHttpMethodToHierarchyRouteId(baseController, relationType, "patch");
             
-            if (!isKindAliasOperationFilteredByTags(kindAliasRouteId, backendOpId)) {
+            if (!isKindAliasOperationDisabled(kindAliasRouteId, backendOpId)) {
                 transformed.setPatch(transformHierarchyOperation(
                     original.getPatch(), childAlias, parentAlias, parentTagName, "patch", relationType, baseRouteId
                 ));
@@ -1169,7 +1169,7 @@ public class OasTransformationEngine {
             String kindAliasRouteId = mapHierarchyOperationToKindAliasRouteId(backendOpId, baseController, relationType, "delete");
             String baseRouteId = mapHttpMethodToHierarchyRouteId(baseController, relationType, "delete");
             
-            if (!isKindAliasOperationFilteredByTags(kindAliasRouteId, backendOpId)) {
+            if (!isKindAliasOperationDisabled(kindAliasRouteId, backendOpId)) {
                 transformed.setDelete(transformHierarchyOperation(
                     original.getDelete(), childAlias, parentAlias, parentTagName, "delete", relationType, baseRouteId
                 ));
@@ -1257,21 +1257,55 @@ public class OasTransformationEngine {
     }
     
     /**
-     * Checks if a KindAlias operation should be filtered based on tag-based route toggles.
-     * This is a simpler version that directly uses the KindAlias route ID for lookup.
+     * Checks if a KindAlias hierarchy operation should be filtered from the OAS output.
+     *
+     * <p>Mirrors the priority order used by the runtime {@link CheckIfRouteEnabled} filter:
+     * <ol>
+     *   <li><b>routes.on escape-hatch</b> – if the kindAlias route ID appears in {@code routes.on},
+     *       the operation is always kept regardless of tag rules.</li>
+     *   <li><b>routes.off blacklist</b> – if the kindAlias route ID appears in {@code routes.off},
+     *       the operation is filtered out of the OAS.</li>
+     *   <li><b>tags.on whitelist / tags.off blacklist</b> – applied only when no route-level
+     *       decision was made.</li>
+     * </ol>
+     *
+     * <p>This is the correct intercept point for route-level filtering of hierarchy operations.
+     * The {@code kindAliasRouteId} (e.g. {@code findEntityChildrenByKindAlias}) is the same ID
+     * that {@code CheckIfRouteEnabled} sees at runtime via {@code route.getId()}, so a single
+     * entry in {@code routes.off} suppresses the operation from both the OAS spec and from
+     * actual traffic — no dual-ID maintenance required.
+     *
+     * <p>Generated OAS operationIds (e.g. {@code findBookChildren}) cannot be used in
+     * {@code routes.off} for runtime enforcement because Spring Cloud Gateway matches routes
+     * by their gateway route ID, not by the OAS operationId projection.
      */
-    private boolean isKindAliasOperationFilteredByTags(String kindAliasRouteId, String backendOpId) {
-        // Get tag filtering configuration
-        List<String> tagsOn = normalizeList(togglesProperties.getTags().getOn());
-        List<String> tagsOff = normalizeList(togglesProperties.getTags().getOff());
-        
-        // If no tag filtering is configured, don't filter anything
+    private boolean isKindAliasOperationDisabled(String kindAliasRouteId, String backendOpId) {
+        List<String> routesOn  = normalizeList(togglesProperties.getRoutes().getOn());
+        List<String> routesOff = normalizeList(togglesProperties.getRoutes().getOff());
+        List<String> tagsOn    = normalizeList(togglesProperties.getTags().getOn());
+        List<String> tagsOff   = normalizeList(togglesProperties.getTags().getOff());
+
+        // 1. routes.on escape-hatch: explicitly enabled routes bypass all further checks.
+        if (!routesOn.isEmpty() && kindAliasRouteId != null && routesOn.contains(kindAliasRouteId)) {
+            log.debug("Hierarchy route '{}' is in routes.on escape-hatch — keeping in OAS", kindAliasRouteId);
+            return false;
+        }
+
+        // 2. routes.off blacklist: explicitly disabled routes are filtered out of the OAS.
+        //    This uses the kindAlias gateway route ID (e.g. findEntityChildrenByKindAlias),
+        //    matching exactly what CheckIfRouteEnabled uses at runtime.
+        if (!routesOff.isEmpty() && kindAliasRouteId != null && routesOff.contains(kindAliasRouteId)) {
+            log.debug("Hierarchy route '{}' is in routes.off — filtering from OAS", kindAliasRouteId);
+            return true;
+        }
+
+        // 3. If no tag filtering is configured either, keep the operation.
         if (tagsOn.isEmpty() && tagsOff.isEmpty()) {
             return false;
         }
-        
-        // Get metadata for the KindAlias route
-        com.tarcinapp.entitypersistencegateway.oas.service.RouteMetadataService.RouteMetadata kindAliasMetadata = 
+
+        // Get metadata for the KindAlias route (needed for tag-based filtering below).
+        com.tarcinapp.entitypersistencegateway.oas.service.RouteMetadataService.RouteMetadata kindAliasMetadata =
             routeMetadataCache.get(kindAliasRouteId);
         
         List<String> effectiveTags;
@@ -1290,16 +1324,16 @@ public class OasTransformationEngine {
         
         // Apply tag filtering logic
         if (!tagsOn.isEmpty()) {
-            boolean hasTag = effectiveTags.stream().anyMatch(tag -> 
+            boolean hasTag = effectiveTags.stream().anyMatch(tag ->
                 tagsOn.stream().anyMatch(enabledTag -> enabledTag.equalsIgnoreCase(tag)));
             boolean filtered = !hasTag;
-            log.debug("Tag filter (whitelist) for hierarchy route '{}': hasTag={}, filtered={}", 
+            log.debug("Tag filter (whitelist) for hierarchy route '{}': hasTag={}, filtered={}",
                 kindAliasRouteId, hasTag, filtered);
             return filtered;
         } else if (!tagsOff.isEmpty()) {
-            boolean hasTag = effectiveTags.stream().anyMatch(tag -> 
+            boolean hasTag = effectiveTags.stream().anyMatch(tag ->
                 tagsOff.stream().anyMatch(disabledTag -> disabledTag.equalsIgnoreCase(tag)));
-            log.debug("Tag filter (blacklist) for hierarchy route '{}': hasDisabledTag={}, filtered={}", 
+            log.debug("Tag filter (blacklist) for hierarchy route '{}': hasDisabledTag={}, filtered={}",
                 kindAliasRouteId, hasTag, hasTag);
             return hasTag;
         }
@@ -1547,7 +1581,7 @@ public class OasTransformationEngine {
         
         if (original.getPost() != null) {
             String routeId = mapThroughMethodToKindAliasRouteId(throughControllerKey, "post");
-            if (routeId != null && !isKindAliasOperationFilteredByTags(routeId, original.getPost().getOperationId())) {
+            if (routeId != null && !isKindAliasOperationDisabled(routeId, original.getPost().getOperationId())) {
                 String baseRouteId = mapThroughMethodToBaseRouteId(throughControllerKey, "post");
                 transformed.setPost(transformThroughOperation(
                     original.getPost(), throughAlias, rootAlias, rootTag, "post", baseRouteId, throughRecordType));
@@ -1555,7 +1589,7 @@ public class OasTransformationEngine {
         }
         if (original.getGet() != null) {
             String routeId = mapThroughMethodToKindAliasRouteId(throughControllerKey, "get");
-            if (routeId != null && !isKindAliasOperationFilteredByTags(routeId, original.getGet().getOperationId())) {
+            if (routeId != null && !isKindAliasOperationDisabled(routeId, original.getGet().getOperationId())) {
                 String baseRouteId = mapThroughMethodToBaseRouteId(throughControllerKey, "get");
                 transformed.setGet(transformThroughOperation(
                     original.getGet(), throughAlias, rootAlias, rootTag, "get", baseRouteId, throughRecordType));
@@ -1563,7 +1597,7 @@ public class OasTransformationEngine {
         }
         if (original.getPatch() != null) {
             String routeId = mapThroughMethodToKindAliasRouteId(throughControllerKey, "patch");
-            if (routeId != null && !isKindAliasOperationFilteredByTags(routeId, original.getPatch().getOperationId())) {
+            if (routeId != null && !isKindAliasOperationDisabled(routeId, original.getPatch().getOperationId())) {
                 String baseRouteId = mapThroughMethodToBaseRouteId(throughControllerKey, "patch");
                 transformed.setPatch(transformThroughOperation(
                     original.getPatch(), throughAlias, rootAlias, rootTag, "patch", baseRouteId, throughRecordType));
@@ -1571,7 +1605,7 @@ public class OasTransformationEngine {
         }
         if (original.getDelete() != null) {
             String routeId = mapThroughMethodToKindAliasRouteId(throughControllerKey, "delete");
-            if (routeId != null && !isKindAliasOperationFilteredByTags(routeId, original.getDelete().getOperationId())) {
+            if (routeId != null && !isKindAliasOperationDisabled(routeId, original.getDelete().getOperationId())) {
                 String baseRouteId = mapThroughMethodToBaseRouteId(throughControllerKey, "delete");
                 transformed.setDelete(transformThroughOperation(
                     original.getDelete(), throughAlias, rootAlias, rootTag, "delete", baseRouteId, throughRecordType));
@@ -1579,7 +1613,7 @@ public class OasTransformationEngine {
         }
         if (original.getPut() != null) {
             String routeId = mapThroughMethodToKindAliasRouteId(throughControllerKey, "put");
-            if (routeId != null && !isKindAliasOperationFilteredByTags(routeId, original.getPut().getOperationId())) {
+            if (routeId != null && !isKindAliasOperationDisabled(routeId, original.getPut().getOperationId())) {
                 String baseRouteId = mapThroughMethodToBaseRouteId(throughControllerKey, "put");
                 transformed.setPut(transformThroughOperation(
                     original.getPut(), throughAlias, rootAlias, rootTag, "put", baseRouteId, throughRecordType));

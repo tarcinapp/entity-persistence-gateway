@@ -69,26 +69,13 @@ public class RedisCacheAuthorizationClient implements IAuthorizationClient {
                 .flatMap(json -> {
                     log.debug("Found cached result for key: {}", key);
                     return deserialize(json, PolicyResult.class)
-                            .map(Mono::just)
-                            .orElseGet(Mono::empty);
+                            .<Mono<PolicyResult>>map(Mono::just)
+                            .orElseGet(() -> {
+                                log.warn("Failed to deserialize cached value for key: {}, re-fetching from delegate", key);
+                                return fetchAndCache(data, key, ttl);
+                            });
                 })
-                .switchIfEmpty(delegate.executePolicy(data)
-                        .doOnNext(result -> log.debug("No cached result found for key: {}, fetched from delegate", key))
-                        .flatMap(result -> serialize(result)
-                                .map(json -> {
-                                    log.debug("Preparing key and value to put in cache for key: {}", key);
-                                    return redisTemplate.opsForValue()
-                                            .set(key, json, ttl)
-                                            .onErrorResume(e -> {
-                                                log.warn("Redis write failed for key {}: {}", key, e.toString());
-                                                return Mono.just(false);
-                                            })
-                                            .doOnNext(success -> log.debug("Successfully cached result for key: {} with ttl: {}", key, ttl))
-                                            .thenReturn(result);
-                                })
-                                .orElseGet(() -> Mono.just(result))
-                        )
-                )
+                .switchIfEmpty(Mono.defer(() -> fetchAndCache(data, key, ttl)))
                 .onErrorResume(e -> {
                     log.warn("Redis read failed for key {}: {}", key, e.toString());
                     return delegate.executePolicy(data);
@@ -116,30 +103,63 @@ public class RedisCacheAuthorizationClient implements IAuthorizationClient {
                 .flatMap(json -> {
                     log.debug("Found cached result for key: {}", key);
                     return deserialize(json, type)
-                            .map(Mono::just)
-                            .orElseGet(Mono::empty);
+                            .<Mono<T>>map(Mono::just)
+                            .orElseGet(() -> {
+                                log.warn("Failed to deserialize cached value for key: {}, re-fetching from delegate", key);
+                                return fetchAndCache(data, type, key, ttl);
+                            });
                 })
-                .switchIfEmpty(delegate.executePolicy(data, type)
-                        .doOnNext(result -> log.debug("No cached result found for key: {}, fetched from delegate", key))
-                        .flatMap(result -> serialize(result)
-                                .map(json -> {
-                                    log.debug("Preparing key and value to put in cache for key: {}", key);
-                                    return redisTemplate.opsForValue()
-                                            .set(key, json, ttl)
-                                            .onErrorResume(e -> {
-                                                log.warn("Redis write failed for key {}: {}", key, e.toString());
-                                                return Mono.just(false);
-                                            })
-                                            .doOnNext(success -> log.debug("Successfully cached result for key: {} with ttl: {}", key, ttl))
-                                            .thenReturn(result);
-                                })
-                                .orElseGet(() -> Mono.just(result))
-                        )
-                )
+                .switchIfEmpty(Mono.defer(() -> fetchAndCache(data, type, key, ttl)))
                 .onErrorResume(e -> {
                     log.warn("Redis read failed for key {}: {}", key, e.toString());
                     return delegate.executePolicy(data, type);
                 });
+    }
+
+    /**
+     * Fetches a {@link PolicyResult} from the delegate (OPA) and caches it in Redis.
+     * Used by both the cache-miss path and the deserialization-failure path so the logic
+     * lives in one place and there is no eager subscription to the delegate.
+     */
+    private Mono<PolicyResult> fetchAndCache(PolicyData data, String key, Duration ttl) {
+        return delegate.executePolicy(data)
+                .doOnNext(result -> log.debug("No cached result found for key: {}, fetched from delegate", key))
+                .flatMap(result -> serialize(result)
+                        .map(json -> {
+                            log.debug("Preparing key and value to put in cache for key: {}", key);
+                            return redisTemplate.opsForValue()
+                                    .set(key, json, ttl)
+                                    .onErrorResume(e -> {
+                                        log.warn("Redis write failed for key {}: {}", key, e.toString());
+                                        return Mono.just(false);
+                                    })
+                                    .doOnNext(success -> log.debug("Successfully cached result for key: {} with ttl: {}", key, ttl))
+                                    .thenReturn(result);
+                        })
+                        .orElseGet(() -> Mono.just(result))
+                );
+    }
+
+    /**
+     * Generic variant of {@link #fetchAndCache(PolicyData, String, Duration)} for typed policies.
+     */
+    private <T> Mono<T> fetchAndCache(PolicyData data, Class<T> type, String key, Duration ttl) {
+        return delegate.executePolicy(data, type)
+                .doOnNext(result -> log.debug("No cached result found for key: {}, fetched from delegate", key))
+                .flatMap(result -> serialize(result)
+                        .map(json -> {
+                            log.debug("Preparing key and value to put in cache for key: {}", key);
+                            return redisTemplate.opsForValue()
+                                    .set(key, json, ttl)
+                                    .onErrorResume(e -> {
+                                        log.warn("Redis write failed for key {}: {}", key, e.toString());
+                                        return Mono.just(false);
+                                    })
+                                    .doOnNext(success -> log.debug("Successfully cached result for key: {} with ttl: {}", key, ttl))
+                                    .thenReturn(result);
+                        })
+                        .orElseGet(() -> Mono.just(result))
+                );
     }
 
     /**
