@@ -1,9 +1,11 @@
 package com.tarcinapp.entitypersistencegateway.oas.transformation;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tarcinapp.entitypersistencegateway.oas.config.OasOrchestratorProperties;
 import com.tarcinapp.entitypersistencegateway.oas.security.FieldPermissionContext;
 import com.tarcinapp.entitypersistencegateway.oas.security.MultiOperationFieldPermissions;
 import com.tarcinapp.entitypersistencegateway.oas.security.MultiOperationFieldPermissions.Operation;
+import io.swagger.v3.core.util.Json;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.PathItem;
@@ -18,6 +20,7 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayOutputStream;
 import java.util.*;
 
 /**
@@ -50,6 +53,12 @@ import java.util.*;
 public class OasSchemaPruner {
     
     private final OasOrchestratorProperties properties;
+
+    /**
+     * Swagger's pre-configured ObjectMapper that knows all OpenAPI model types.
+     * Reused across calls to avoid repeated mapper construction overhead.
+     */
+    private static final ObjectMapper OAS_MAPPER = Json.mapper();
     
     // Vendor extension property for record type identification
     private static final String RECORD_TYPE_EXTENSION = "x-record-type";
@@ -924,15 +933,17 @@ public class OasSchemaPruner {
      * when pruning for different users.</p>
      */
     private OpenAPI deepClone(OpenAPI original) {
-        // Use serialization for deep clone
-        // This is simpler and more reliable than manual copying
+        // Stream the OpenAPI object into a byte buffer and read it back.
+        // Using a ByteArrayOutputStream avoids building a full UTF-16 String in heap
+        // (which caused OOM on large specs when using writeValueAsString).
+        // OAS_MAPPER is Swagger's pre-configured mapper — it already knows all OpenAPI
+        // model subtypes, so no extra module registration is needed.
         try {
-            com.fasterxml.jackson.databind.ObjectMapper mapper = 
-                new com.fasterxml.jackson.databind.ObjectMapper();
-            String json = mapper.writeValueAsString(original);
-            return mapper.readValue(json, OpenAPI.class);
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            OAS_MAPPER.writeValue(buf, original);
+            return OAS_MAPPER.readValue(buf.toByteArray(), OpenAPI.class);
         } catch (Exception e) {
-            log.warn("Failed to deep clone OpenAPI via JSON, falling back to shallow operations: {}",
+            log.warn("Failed to deep clone OpenAPI via JSON stream, falling back to shallow clone: {}",
                 e.getMessage());
             return shallowCloneWithSchemas(original);
         }

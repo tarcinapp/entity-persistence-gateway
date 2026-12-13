@@ -1,6 +1,9 @@
 package com.tarcinapp.entitypersistencegateway.oas.handler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.swagger.v3.core.util.Json;
+import io.swagger.v3.core.util.Yaml;
 import com.tarcinapp.entitypersistencegateway.GatewaySecurityContext;
 import com.tarcinapp.entitypersistencegateway.helpers.TokenParserRegistry;
 import com.tarcinapp.entitypersistencegateway.oas.cache.OasCacheKeyBuilder;
@@ -23,6 +26,7 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
+import java.io.ByteArrayOutputStream;
 import java.util.Base64;
 import java.util.List;
 
@@ -50,6 +54,21 @@ import java.util.List;
 public class DynamicOasHandler {
     
     private static final MediaType MEDIA_TYPE_YAML = MediaType.valueOf("application/x-yaml");
+
+    /**
+     * Swagger's pre-configured JSON mapper — knows all OpenAPI model types.
+     * NON_NULL inclusion is set to suppress empty optional fields.
+     */
+    private static final ObjectMapper OAS_JSON_MAPPER =
+            Json.mapper().copy()
+                .setSerializationInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL);
+
+    /**
+     * Swagger's pre-configured YAML mapper — knows all OpenAPI model types.
+     */
+    private static final ObjectMapper OAS_YAML_MAPPER =
+            Yaml.mapper().copy()
+                .setSerializationInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL);
     
     private final OasOrchestratorProperties properties;
     private final BackendOasClient backendOasClient;
@@ -350,21 +369,20 @@ public class DynamicOasHandler {
      */
     private String serializeOas(OpenAPI openApi, OutputFormat format) {
         try {
-            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            mapper.setSerializationInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL);
-            
+            // Write into a byte buffer — avoids building a full UTF-16 String in heap,
+            // which caused OOM on large specs.  OAS_JSON/YAML_MAPPER are Swagger's
+            // pre-configured mappers; they know all OpenAPI model subtypes.
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
             String output;
             if (format == OutputFormat.JSON) {
-                output = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(openApi);
+                OAS_JSON_MAPPER.writerWithDefaultPrettyPrinter().writeValue(buf, openApi);
+                output = buf.toString(java.nio.charset.StandardCharsets.UTF_8);
             } else {
-                // YAML: serialize to JSON first, then convert tree to YAML
-                com.fasterxml.jackson.databind.JsonNode tree = mapper.readTree(
-                    mapper.writeValueAsString(openApi)
-                );
-                var yamlFactory = new com.fasterxml.jackson.dataformat.yaml.YAMLFactory();
-                var yamlMapper = new com.fasterxml.jackson.databind.ObjectMapper(yamlFactory);
-                yamlMapper.setSerializationInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL);
-                output = yamlMapper.writerWithDefaultPrettyPrinter().writeValueAsString(tree);
+                // YAML: convert the OpenAPI object to a Jackson tree via the JSON mapper
+                // (single serialisation pass, no intermediate String), then write as YAML.
+                ObjectNode tree = OAS_JSON_MAPPER.valueToTree(openApi);
+                OAS_YAML_MAPPER.writerWithDefaultPrettyPrinter().writeValue(buf, tree);
+                output = buf.toString(java.nio.charset.StandardCharsets.UTF_8);
             }
             
             // Final safety: remove any lingering "example: null" or "example": null

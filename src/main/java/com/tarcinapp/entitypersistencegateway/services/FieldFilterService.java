@@ -4,6 +4,7 @@ import com.tarcinapp.entitypersistencegateway.auth.ForbiddenFieldsLibrary;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -21,9 +22,15 @@ public class FieldFilterService {
      * Entry point for filtering response payload.
      * Supports Audit for Polymorphic Lookups.
      *
+     * <p>Both steps walk the whole payload, so included and looked-up records are handled at any
+     * nesting depth (e.g. {@code filter[lookup][0][scope][lookup][0][prop]=...}). Every record that
+     * carries a {@code _recordType} is cleaned with the rules of its own type and kind.</p>
+     *
      * @param payload Response body (Map or List)
      * @param library Forbidden Fields Library
-     * @param targetPaths Fields to drill down into (includes/lookups)
+     * @param targetPaths Include/lookup target names found in the query. Kept for API compatibility;
+     *                    cleaning no longer depends on it because nested records are discovered by
+     *                    walking the payload.
      * @param lookupConstraints Map of "Lookup Property" -> "Fields used to filter it"
      * @return Filtered (sanitized) payload
      */
@@ -36,26 +43,14 @@ public class FieldFilterService {
             log.debug("FieldFilterService: Filtering payload. Available rules for types: {}", library.getRules().keySet());
         }
 
-        // 1. Clean the ROOT object(s)
-        cleanDataStructure(payload, library);
-
-        // 2. Surgical Strike: Clean Relational Targets
-        if (targetPaths != null && !targetPaths.isEmpty()) {
-            if (payload instanceof Map) {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> mapPayload = (Map<String, Object>) payload;
-                cleanTargetsInMap(mapPayload, library, targetPaths, lookupConstraints);
-            } else if (payload instanceof List) {
-                List<?> listPayload = (List<?>) payload;
-                for (Object item : listPayload) {
-                    if (item instanceof Map) {
-                        @SuppressWarnings("unchecked")
-                        Map<String, Object> mapItem = (Map<String, Object>) item;
-                        cleanTargetsInMap(mapItem, library, targetPaths, lookupConstraints);
-                    }
-                }
-            }
+        // 1. Audit lookups at every depth. This MUST run before cleaning: the audit reads
+        //    _recordType/_kind of the looked-up records, and cleaning may delete _recordType.
+        if (lookupConstraints != null && !lookupConstraints.isEmpty()) {
+            auditNestedLookups(payload, library, lookupConstraints, "");
         }
+
+        // 2. Clean every record in the payload (root, includes and lookups, any depth).
+        cleanDataStructure(payload, library);
 
         return payload;
     }
@@ -113,33 +108,39 @@ public class FieldFilterService {
         }
     }
 
-    private void cleanTargetsInMap(Map<String, Object> map, ForbiddenFieldsLibrary library, List<String> targetPaths, Map<String, Set<String>> lookupConstraints) {
-        for (String target : targetPaths) {
-            if (map.containsKey(target)) {
-                Object targetData = map.get(target);
+    /**
+     * SECURITY AUDIT FOR POLYMORPHIC LOOKUPS, applied at every depth.
+     * If a lookup property was filtered by specific fields, those fields must NOT be forbidden for the
+     * record(s) returned. On a violation the whole lookup result is removed to prevent side-channel
+     * leaks (a client could otherwise infer a hidden value by filtering on it).
+     *
+     * <p>Constraints are keyed by the dotted path of the lookup property through the response
+     * (e.g. {@code _children._parents}), so a nested lookup is audited with its own filter fields and
+     * not confused with a top-level lookup of the same name.</p>
+     *
+     * @param path dotted path of {@code node}'s owning key; lists do not add a path segment
+     */
+    private void auditNestedLookups(Object node, ForbiddenFieldsLibrary library, Map<String, Set<String>> lookupConstraints, String path) {
+        if (node instanceof Map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> map = (Map<String, Object>) node;
+            for (String key : new ArrayList<>(map.keySet())) {
+                Object value = map.get(key);
+                String childPath = path.isEmpty() ? key : path + "." + key;
+                Set<String> usedFilterFields = lookupConstraints.get(childPath);
 
-                // --- SECURITY AUDIT FOR POLYMORPHIC LOOKUPS ---
-                // If this target is a lookup that was filtered by specific fields,
-                // we must ensure those fields are NOT forbidden for the specific record(s) returned.
-                if (lookupConstraints != null && lookupConstraints.containsKey(target)) {
-                    Set<String> usedFilterFields = lookupConstraints.get(target);
-                    
-                    // Perform audit
-                    boolean isSafe = auditLookupData(targetData, library, usedFilterFields);
-                    
-                    if (!isSafe) {
-                         if (log.isDebugEnabled()) {
-                             log.debug("Security Audit Failed: Lookup target '{}' was filtered by forbidden fields. Nuking content to prevent inference.", target);
-                         }
-                         // Violation detected: Remove the entire lookup result to prevent side-channel leaks.
-                         map.remove(target);
-                         continue; // Skip cleaning since it's gone
+                if (usedFilterFields != null && !auditLookupData(value, library, usedFilterFields)) {
+                    if (log.isDebugEnabled()) {
+                        log.debug("Security Audit Failed: Lookup target '{}' was filtered by forbidden fields. Nuking content to prevent inference.", childPath);
                     }
+                    map.remove(key);
+                    continue; // gone, nothing below it to audit
                 }
-
-                // --- CLEAN DATA ---
-                // If audit passed (or no audit needed), proceed to clean visual fields
-                cleanDataStructure(targetData, library);
+                auditNestedLookups(value, library, lookupConstraints, childPath);
+            }
+        } else if (node instanceof List) {
+            for (Object item : (List<?>) node) {
+                auditNestedLookups(item, library, lookupConstraints, path);
             }
         }
     }
@@ -158,14 +159,24 @@ public class FieldFilterService {
     }
 
     private void cleanSingleRecord(Map<String, Object> record, ForbiddenFieldsLibrary library) {
-        // 1. Identify Context
+        // 1. Identify Context (read BEFORE deleting anything: _recordType/_kind may themselves be forbidden)
         String recordType = (String) record.get("_recordType");
         String kind = (String) record.get("_kind");
 
-        if (recordType == null) {
-            return;
+        if (recordType != null) {
+            applyForbiddenFields(record, recordType, kind, library);
         }
 
+        // 2. Descend into nested records (includes / lookups at any depth).
+        //    Done for every map, with or without _recordType, so a typeless wrapper cannot hide records.
+        for (Object value : record.values()) {
+            if (value instanceof Map || value instanceof List) {
+                cleanDataStructure(value, library);
+            }
+        }
+    }
+
+    private void applyForbiddenFields(Map<String, Object> record, String recordType, String kind, ForbiddenFieldsLibrary library) {
         // Normalize record type (singular -> plural) to match OPA keys
         String ruleKey = normalizeRecordType(recordType);
 
@@ -174,7 +185,7 @@ public class FieldFilterService {
              log.trace("Inspecting record. _recordType: '{}' (normalized to '{}'), _kind: '{}'", recordType, ruleKey, kind);
         }
 
-        // 2. Resolve Rules using the normalized key
+        // Resolve Rules using the normalized key
         List<String> forbiddenFields = library.resolveForbiddenFields(ruleKey, kind);
 
         if (forbiddenFields == null || forbiddenFields.isEmpty()) {
@@ -183,12 +194,12 @@ public class FieldFilterService {
             }
             return;
         }
-        
+
         if (log.isTraceEnabled()) {
              log.trace("Applying forbidden fields for {}/{}: {}", ruleKey, kind, forbiddenFields);
         }
 
-        // 3. Path Resolution & Deletion
+        // Path Resolution & Deletion
         for (String path : forbiddenFields) {
             navigateAndDelete(record, path);
         }

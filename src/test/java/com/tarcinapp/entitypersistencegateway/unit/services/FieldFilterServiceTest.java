@@ -217,6 +217,231 @@ class FieldFilterServiceTest {
         }
     }
 
+    @Nested
+    @DisplayName("Deeply Nested Include / Lookup Filtering Tests")
+    class DeeplyNestedFilteringTests {
+
+        private Map<String, Object> record(String recordType, String name) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("_recordType", recordType);
+            m.put("_name", name);
+            m.put("secret", "S-" + name);
+            return m;
+        }
+
+        private ForbiddenFieldsLibrary libraryForbidding(String... fields) {
+            ForbiddenFieldsLibrary library = new ForbiddenFieldsLibrary();
+            for (String recordType : Arrays.asList("entities", "lists")) {
+                RecordTypeRules rules = new RecordTypeRules();
+                rules.setDefaultFields(new ArrayList<>(Arrays.asList(fields)));
+                library.addRecordTypeRule(recordType, rules);
+            }
+            return library;
+        }
+
+        @SuppressWarnings("unchecked")
+        private List<Map<String, Object>> list(Object value) {
+            return (List<Map<String, Object>>) value;
+        }
+
+        @Test
+        @DisplayName("Strips _recordType and forbidden fields from grandchildren of a nested lookup")
+        void nestedLookupIsCleanedAtEveryDepth() {
+            Map<String, Object> grandchild = record("entity", "grandchild");
+            Map<String, Object> child = record("entity", "child");
+            child.put("_children", new ArrayList<>(Arrays.asList(grandchild)));
+            Map<String, Object> root = record("entity", "root");
+            root.put("_children", new ArrayList<>(Arrays.asList(child)));
+
+            fieldFilterService.filterPayload(root, libraryForbidding("_recordType", "secret"),
+                    Arrays.asList("_children"));
+
+            Map<String, Object> filteredChild = list(root.get("_children")).get(0);
+            Map<String, Object> filteredGrandchild = list(filteredChild.get("_children")).get(0);
+            assertThat(root).doesNotContainKeys("_recordType", "secret");
+            assertThat(filteredChild).doesNotContainKeys("_recordType", "secret");
+            assertThat(filteredGrandchild).doesNotContainKeys("_recordType", "secret");
+            assertThat(filteredGrandchild).containsEntry("_name", "grandchild");
+        }
+
+        @Test
+        @DisplayName("Cleans nested lookups with different props at each level")
+        void nestedLookupWithDifferentPropsIsCleaned() {
+            Map<String, Object> grandparent = record("list", "grandparent");
+            Map<String, Object> parent = record("entity", "parent");
+            parent.put("_parents", new ArrayList<>(Arrays.asList(grandparent)));
+            Map<String, Object> root = record("entity", "root");
+            root.put("_children", new ArrayList<>(Arrays.asList(parent)));
+
+            fieldFilterService.filterPayload(root, libraryForbidding("_recordType", "secret"),
+                    Arrays.asList("_children", "_parents"));
+
+            Map<String, Object> filteredParent = list(root.get("_children")).get(0);
+            assertThat(list(filteredParent.get("_parents")).get(0)).doesNotContainKeys("_recordType", "secret");
+        }
+
+        @Test
+        @DisplayName("Cleans nested includes")
+        void nestedIncludeIsCleaned() {
+            Map<String, Object> inner = record("entity", "inner");
+            Map<String, Object> list = record("list", "list");
+            list.put("_entities", new ArrayList<>(Arrays.asList(inner)));
+            Map<String, Object> root = record("entity", "root");
+            root.put("_lists", new ArrayList<>(Arrays.asList(list)));
+
+            fieldFilterService.filterPayload(root, libraryForbidding("_recordType", "secret"),
+                    Arrays.asList("_lists", "_entities"));
+
+            Map<String, Object> filteredList = list(root.get("_lists")).get(0);
+            assertThat(list(filteredList.get("_entities")).get(0)).doesNotContainKeys("_recordType", "secret");
+        }
+
+        @Test
+        @DisplayName("Cleans a lookup placed inside an include")
+        void lookupInsideIncludeIsCleaned() {
+            Map<String, Object> lookedUp = record("entity", "lookedUp");
+            Map<String, Object> list = record("list", "list");
+            list.put("_children", new ArrayList<>(Arrays.asList(lookedUp)));
+            Map<String, Object> root = record("entity", "root");
+            root.put("_lists", new ArrayList<>(Arrays.asList(list)));
+
+            fieldFilterService.filterPayload(root, libraryForbidding("_recordType", "secret"),
+                    Arrays.asList("_lists"));
+
+            Map<String, Object> filteredList = list(root.get("_lists")).get(0);
+            assertThat(list(filteredList.get("_children")).get(0)).doesNotContainKeys("_recordType", "secret");
+        }
+
+        @Test
+        @DisplayName("Cleans nested records of every item in a collection response")
+        void nestedRecordsInCollectionAreCleaned() {
+            List<Object> roots = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                Map<String, Object> child = record("entity", "child" + i);
+                Map<String, Object> root = record("entity", "root" + i);
+                root.put("_children", new ArrayList<>(Arrays.asList(child)));
+                roots.add(root);
+            }
+
+            fieldFilterService.filterPayload(roots, libraryForbidding("_recordType", "secret"),
+                    Arrays.asList("_children"));
+
+            for (Object root : roots) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> rootMap = (Map<String, Object>) root;
+                assertThat(list(rootMap.get("_children")).get(0)).doesNotContainKeys("_recordType", "secret");
+            }
+        }
+
+        @Test
+        @DisplayName("Applies each nested record's own type rules")
+        void nestedRecordsUseTheirOwnRecordTypeRules() {
+            Map<String, Object> list = record("list", "list");
+            Map<String, Object> root = record("entity", "root");
+            root.put("_parents", new ArrayList<>(Arrays.asList(list)));
+
+            ForbiddenFieldsLibrary library = new ForbiddenFieldsLibrary();
+            RecordTypeRules entityRules = new RecordTypeRules();
+            entityRules.setDefaultFields(new ArrayList<>(Arrays.asList("secret")));
+            library.addRecordTypeRule("entities", entityRules);
+            RecordTypeRules listRules = new RecordTypeRules();
+            listRules.setDefaultFields(new ArrayList<>(Arrays.asList("_name")));
+            library.addRecordTypeRule("lists", listRules);
+
+            fieldFilterService.filterPayload(root, library, Arrays.asList("_parents"));
+
+            Map<String, Object> filteredList = list(root.get("_parents")).get(0);
+            assertThat(root).doesNotContainKey("secret").containsKey("_name");
+            assertThat(filteredList).doesNotContainKey("_name").containsKey("secret");
+        }
+
+        @Test
+        @DisplayName("Leaves nested user data without _recordType untouched")
+        void plainNestedDataIsNotTouched() {
+            Map<String, Object> address = new LinkedHashMap<>();
+            address.put("secret", "keep-me");
+            Map<String, Object> root = record("entity", "root");
+            root.put("address", address);
+
+            fieldFilterService.filterPayload(root, libraryForbidding("secret"), Collections.emptyList());
+
+            assertThat(root).doesNotContainKey("secret");
+            assertThat(address).containsEntry("secret", "keep-me");
+        }
+
+        @Test
+        @DisplayName("Cleans a typed record nested under a typeless wrapper")
+        void typedRecordUnderTypelessWrapperIsCleaned() {
+            Map<String, Object> hidden = record("entity", "hidden");
+            Map<String, Object> wrapper = new LinkedHashMap<>();
+            wrapper.put("items", new ArrayList<>(Arrays.asList(hidden)));
+            Map<String, Object> root = record("entity", "root");
+            root.put("wrapper", wrapper);
+
+            fieldFilterService.filterPayload(root, libraryForbidding("secret"), Collections.emptyList());
+
+            assertThat(hidden).doesNotContainKey("secret");
+        }
+
+        @Test
+        @DisplayName("Removes a nested lookup filtered by a forbidden field")
+        void nestedLookupFilteredByForbiddenFieldIsRemoved() {
+            Map<String, Object> grandchild = record("entity", "grandchild");
+            Map<String, Object> child = record("entity", "child");
+            child.put("_children", new ArrayList<>(Arrays.asList(grandchild)));
+            Map<String, Object> root = record("entity", "root");
+            root.put("_children", new ArrayList<>(Arrays.asList(child)));
+
+            Map<String, Set<String>> constraints = new HashMap<>();
+            constraints.put("_children._children", new HashSet<>(Arrays.asList("secret")));
+
+            fieldFilterService.filterPayload(root, libraryForbidding("_recordType", "secret"),
+                    Arrays.asList("_children"), constraints);
+
+            Map<String, Object> filteredChild = list(root.get("_children")).get(0);
+            assertThat(filteredChild).doesNotContainKey("_children");
+            assertThat(root).containsKey("_children");
+        }
+
+        @Test
+        @DisplayName("Keeps a nested lookup filtered only by allowed fields")
+        void nestedLookupFilteredByAllowedFieldIsKept() {
+            Map<String, Object> grandchild = record("entity", "grandchild");
+            Map<String, Object> child = record("entity", "child");
+            child.put("_children", new ArrayList<>(Arrays.asList(grandchild)));
+            Map<String, Object> root = record("entity", "root");
+            root.put("_children", new ArrayList<>(Arrays.asList(child)));
+
+            Map<String, Set<String>> constraints = new HashMap<>();
+            constraints.put("_children._children", new HashSet<>(Arrays.asList("_name")));
+
+            fieldFilterService.filterPayload(root, libraryForbidding("_recordType", "secret"),
+                    Arrays.asList("_children"), constraints);
+
+            Map<String, Object> filteredChild = list(root.get("_children")).get(0);
+            assertThat(filteredChild).containsKey("_children");
+        }
+
+        @Test
+        @DisplayName("A top-level constraint does not remove a nested lookup of the same name")
+        void topLevelConstraintDoesNotAffectNestedLookupWithSameName() {
+            Map<String, Object> grandchild = record("entity", "grandchild");
+            Map<String, Object> child = record("entity", "child");
+            child.put("_children", new ArrayList<>(Arrays.asList(grandchild)));
+            Map<String, Object> root = record("entity", "root");
+            root.put("_children", new ArrayList<>(Arrays.asList(child)));
+
+            Map<String, Set<String>> constraints = new HashMap<>();
+            constraints.put("_children", new HashSet<>(Arrays.asList("_name")));
+
+            fieldFilterService.filterPayload(root, libraryForbidding("secret"),
+                    Arrays.asList("_children"), constraints);
+
+            assertThat(root).containsKey("_children");
+            assertThat(list(root.get("_children")).get(0)).containsKey("_children");
+        }
+    }
+
     // ==================== Helper Methods ====================
 
     private Map<String, Object> createTestEntity() {

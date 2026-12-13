@@ -33,6 +33,17 @@ public class QueryStringTargetAnalyzer {
     // Regex to extract content within brackets
     private static final Pattern BRACKET_CONTENT_PATTERN = Pattern.compile("\\[([^\\[\\]]+)\\]");
 
+    // A lookup/include definition key at any nesting depth, e.g.
+    //   filter[lookup][0][prop]
+    //   filter[lookup][0][scope][lookup][1][prop]
+    //   filter[include][0][scope][lookup][0][prop]
+    // Where-clause fields that happen to be named "prop"/"relation" do NOT match.
+    private static final String RELATION_SEGMENT = "\\[(?:lookup|include)\\](?:\\[\\d+\\])?";
+    private static final Pattern DEFINITION_KEY_PATTERN = Pattern.compile(
+            "^filter(?:" + RELATION_SEGMENT + "\\[scope\\])*" + RELATION_SEGMENT + "\\[(?:prop|relation)\\]$");
+
+    private static final String SCOPE_MARKER = "[scope]";
+
     /**
      * Extracts a list of property names that are expected to contain relational objects/arrays.
      * Supports nested includes/lookups.
@@ -60,7 +71,7 @@ public class QueryStringTargetAnalyzer {
     }
 
     /**
-     * Builds a map of Lookup Properties and the Fields used to filter them.
+     * Builds a map of Lookup property PATHS and the Fields used to filter them.
      * Used for "Polymorphic Lookup Audit" in the response phase.
      *
      * Logic:
@@ -69,9 +80,16 @@ public class QueryStringTargetAnalyzer {
      * 2. Find where clauses: filter[lookup][0][scope][where][salary] = 5000
      * -> Scope: "filter[lookup][0]", Field: "salary"
      * 3. Match Scope to link Target -> Fields.
+     * 4. The result is keyed by the PATH of the target through the response, i.e. the names of all
+     *    enclosing lookup props / include relations joined with ".". A nested lookup is therefore
+     *    distinct from a top-level lookup with the same property name.
      *
-     * @return Map<TargetPropertyName, Set<UsedFields>>
-     * Example: { "_parents": ["salary", "bonus"], "_roles": ["level"] }
+     * Where clauses are collected only for scopes that sit under a lookup. Root-level include/where
+     * clauses are neutralized on the request side by PreventQueryByForbiddenFields, which skips
+     * any key containing "[lookup]" and so cannot protect these.
+     *
+     * @return Map<TargetPropertyPath, Set<UsedFields>>
+     * Example: { "_parents": ["salary", "bonus"], "_children._children": ["level"] }
      */
     public Map<String, Set<String>> resolveLookupConstraints(MultiValueMap<String, String> queryParams) {
         Map<String, Set<String>> lookupConstraints = new HashMap<>();
@@ -90,18 +108,17 @@ public class QueryStringTargetAnalyzer {
 
             if (values == null || values.isEmpty()) continue;
 
-            // 1. Identify Lookup Definitions
-            // Key ends with [prop] AND starts with filter[lookup]
-            if (key.startsWith("filter[lookup]") && key.endsWith("[prop]")) {
+            // 1. Identify Lookup / Include Definitions (any depth)
+            if (DEFINITION_KEY_PATTERN.matcher(key).matches()) {
                 // Extract Scope ID: "filter[lookup][0][prop]" -> "filter[lookup][0]"
                 // Or nested: "filter[lookup][0][scope][lookup][1][prop]" -> "filter[lookup][0][scope][lookup][1]"
-                String scopeId = key.substring(0, key.lastIndexOf("[prop]"));
+                String scopeId = key.substring(0, key.lastIndexOf('['));
                 scopeToProperty.put(scopeId, values.get(0));
             }
 
             // 2. Identify Lookup Where Clauses
-            // Key contains [scope][where] AND starts with filter[lookup]
-            if (key.startsWith("filter[lookup]") && key.contains("[scope][where]")) {
+            // Key contains [scope][where] AND is part of a lookup chain
+            if (key.startsWith("filter[") && key.contains("[lookup]") && key.contains("[scope][where]")) {
                 // Split to find Scope ID
                 // "filter[lookup][0][scope][where][salary]"
                 int splitIndex = key.lastIndexOf("[scope][where]");
@@ -125,15 +142,36 @@ public class QueryStringTargetAnalyzer {
             String scopeId = fieldEntry.getKey();
             Set<String> fields = fieldEntry.getValue();
 
-            String propertyName = scopeToProperty.get(scopeId);
-            
             // Only add if we found a corresponding property definition for this scope
-            if (propertyName != null) {
-                lookupConstraints.computeIfAbsent(propertyName, k -> new HashSet<>()).addAll(fields);
+            if (scopeToProperty.containsKey(scopeId)) {
+                String path = buildTargetPath(scopeId, scopeToProperty);
+                lookupConstraints.computeIfAbsent(path, k -> new HashSet<>()).addAll(fields);
             }
         }
 
         return lookupConstraints;
+    }
+
+    /**
+     * Builds the response path of a scope: the property/relation names of every enclosing scope
+     * (outermost first) followed by the scope's own, joined with ".".
+     * "filter[lookup][0][scope][lookup][1]" -> "_children._parents"
+     */
+    private String buildTargetPath(String scopeId, Map<String, String> scopeToProperty) {
+        List<String> names = new ArrayList<>();
+
+        int idx = scopeId.indexOf(SCOPE_MARKER);
+        while (idx != -1) {
+            String ancestor = scopeId.substring(0, idx);
+            String name = scopeToProperty.get(ancestor);
+            if (name != null) {
+                names.add(name);
+            }
+            idx = scopeId.indexOf(SCOPE_MARKER, idx + SCOPE_MARKER.length());
+        }
+
+        names.add(scopeToProperty.get(scopeId));
+        return String.join(".", names);
     }
 
     /**
