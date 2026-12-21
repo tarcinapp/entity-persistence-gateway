@@ -659,6 +659,45 @@ public class ValidateRequestBodyByKindSchema
     }
 
     /**
+     * Merges a deployer-defined property schema over the base (backend) property
+     * schema of the same name.
+     *
+     * <p>The deployer's schema replaces the base one, except for {@code pattern}:
+     * a pattern declared by the backend is a security guard (for example the
+     * character denylist on {@code _name}) and must not be lost just because the
+     * deployer redefined the property without it. The base pattern is therefore
+     * added as an {@code allOf} branch, so both the base pattern and any pattern
+     * of the deployer must match.
+     */
+    private JsonNode mergePropertyWithBase(JsonNode baseProperty, JsonNode userProperty) {
+        if (!baseProperty.isObject() || !userProperty.isObject()) {
+            return userProperty;
+        }
+
+        JsonNode basePattern = baseProperty.get("pattern");
+        if (basePattern == null || !basePattern.isTextual()) {
+            return userProperty;
+        }
+
+        // Same pattern on both sides: nothing to add.
+        if (basePattern.equals(userProperty.get("pattern"))) {
+            return userProperty;
+        }
+
+        ObjectNode merged = ((ObjectNode) userProperty).deepCopy();
+        ArrayNode allOf = merged.get("allOf") != null && merged.get("allOf").isArray()
+                ? (ArrayNode) merged.get("allOf")
+                : objectMapper.createArrayNode();
+
+        ObjectNode basePatternBranch = objectMapper.createObjectNode();
+        basePatternBranch.set("pattern", basePattern);
+        allOf.add(basePatternBranch);
+
+        merged.set("allOf", allOf);
+        return merged;
+    }
+
+    /**
      * Merges a given schema string with the base schema using property/required
      * merging.
      * Returns the combined ObjectNode ready for conversion to JsonSchema.
@@ -696,8 +735,12 @@ public class ValidateRequestBodyByKindSchema
         }
 
         if (userSchema.has("properties")) {
-            userSchema.get("properties").fields()
-                    .forEachRemaining(entry -> mergedProperties.set(entry.getKey(), entry.getValue()));
+            userSchema.get("properties").fields().forEachRemaining(entry -> {
+                JsonNode baseProperty = mergedProperties.get(entry.getKey());
+                mergedProperties.set(entry.getKey(), baseProperty == null
+                        ? entry.getValue()
+                        : mergePropertyWithBase(baseProperty, entry.getValue()));
+            });
         }
 
         combinedSchemaNode.set("properties", mergedProperties);
