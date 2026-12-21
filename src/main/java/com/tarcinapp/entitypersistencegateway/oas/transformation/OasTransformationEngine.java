@@ -481,6 +481,9 @@ public class OasTransformationEngine {
                         if (baseRecordType != null) {
                             tag.addExtension("x-base-record-type", baseRecordType);
                         }
+                        if (alias.getKind() != null && !alias.getKind().isBlank()) {
+                            tag.addExtension("x-kind", alias.getKind());
+                        }
                         tags.add(tag);
                     }
                 });
