@@ -2986,7 +2986,7 @@ public class OasTransformationEngine {
         return normalized1.equals(normalized2);
     }
     
-    private String capitalizeFirst(String str) {
+    private static String capitalizeFirst(String str) {
         if (str == null || str.isEmpty()) {
             return str;
         }
@@ -4608,8 +4608,79 @@ public class OasTransformationEngine {
         if (resourceBase == null) resourceBase = objectMapper.createObjectNode();
         
         for (AliasConfig throughAlias : throughAliases) {
-            addSchemaForAlias(schemas, throughAlias, postBase, patchBase, resourceBase,
+            AliasConfig effectiveAlias = withInheritedSchema(throughAlias, throughRecordType);
+            addSchemaForAlias(schemas, effectiveAlias, postBase, patchBase, resourceBase,
                 parentAlias, "Through", throughRecordType);
+            if (effectiveAlias != throughAlias) {
+                removeParentIdFromThroughRequestSchemas(schemas, parentAlias, throughAlias.getKind(), throughRecordType);
+            }
+        }
+    }
+
+    /**
+     * When a through alias has no schema of its own, returns a copy that inherits the schema
+     * of the top-level alias with the same kind in the through record type's controller
+     * (e.g., through.reactions[comments] on a list inherits listReactions → comments).
+     * Returns the given alias unchanged when it has its own schema or nothing can be inherited.
+     */
+    private AliasConfig withInheritedSchema(AliasConfig throughAlias, String throughRecordType) {
+        if (throughAlias == null || throughAlias.getKind() == null
+                || OpenApiProperties.resolveRequestSchema(throughAlias) != null
+                || OpenApiProperties.resolveResponseSchema(throughAlias) != null) {
+            return throughAlias;
+        }
+
+        var controller = openApiProperties.getControllers().get(throughRecordType);
+        if (controller == null || controller.getAliases() == null) {
+            return throughAlias;
+        }
+
+        for (AliasConfig topLevel : controller.getAliases()) {
+            if (throughAlias.getKind().equals(topLevel.getKind())
+                    && (OpenApiProperties.resolveRequestSchema(topLevel) != null
+                        || OpenApiProperties.resolveResponseSchema(topLevel) != null)) {
+                AliasConfig inherited = new AliasConfig();
+                inherited.setAlias(throughAlias.getAlias());
+                inherited.setSingular(throughAlias.getSingular());
+                inherited.setKind(throughAlias.getKind());
+                inherited.setDescription(throughAlias.getDescription());
+                inherited.setSchema(topLevel.getSchema());
+                inherited.setRequestSchema(topLevel.getRequestSchema());
+                inherited.setResponseSchema(topLevel.getResponseSchema());
+                inherited.setRoutes(throughAlias.getRoutes());
+                log.debug("Through alias '{}' (kind '{}') inherits schema from {} alias '{}'",
+                    throughAlias.getAlias(), throughAlias.getKind(), throughRecordType, topLevel.getAlias());
+                return inherited;
+            }
+        }
+        return throughAlias;
+    }
+
+    /**
+     * Through reaction routes take the parent id from the URL path, so an inherited reaction
+     * schema must not ask for it in the request body (_entityId / _listId).
+     */
+    @SuppressWarnings("rawtypes")
+    private void removeParentIdFromThroughRequestSchemas(Map<String, Schema> schemas, String parentAlias,
+            String kind, String throughRecordType) {
+        String parentIdField = "entityReactions".equals(throughRecordType) ? "_entityId"
+                : "listReactions".equals(throughRecordType) ? "_listId" : null;
+        if (parentIdField == null) {
+            return;
+        }
+        String schemaName = capitalizeFirst(parentAlias) + "Through" + capitalizeFirst(kind);
+        for (String name : List.of("New" + schemaName, "Patch" + schemaName)) {
+            Schema<?> schema = schemas.get(name);
+            if (schema == null) continue;
+            if (schema.getProperties() != null) {
+                schema.getProperties().remove(parentIdField);
+            }
+            if (schema.getRequired() != null) {
+                schema.getRequired().remove(parentIdField);
+                if (schema.getRequired().isEmpty()) {
+                    schema.setRequired(null);
+                }
+            }
         }
     }
     
@@ -4978,6 +5049,10 @@ public class OasTransformationEngine {
                 if (bindOperationRequestBody(pathItem.getPost(), postSchemaName, openApi)) {
                     requestBindCount++;
                     log.debug("Bound POST {} requestBody → {}", path, postSchemaName);
+                } else if (createAndBindRequestBodyFallback(pathItem.getPost(), postSchemaName, openApi,
+                        aliasContext.getControllerName())) {
+                    requestBindCount++;
+                    log.debug("Bound POST {} requestBody → {} (fallback)", path, postSchemaName);
                 }
                 if (bindOperationResponseFromBackend(pathItem.getPost(), schemaName, openApi, aliasContext.getControllerName())) {
                     responseBindCount++;
@@ -5006,6 +5081,10 @@ public class OasTransformationEngine {
                 if (bindOperationRequestBody(pathItem.getPatch(), patchSchemaName, openApi)) {
                     requestBindCount++;
                     log.debug("Bound PATCH {} requestBody → {}", path, patchSchemaName);
+                } else if (createAndBindRequestBodyFallback(pathItem.getPatch(), patchSchemaName, openApi,
+                        aliasContext.getControllerName())) {
+                    requestBindCount++;
+                    log.debug("Bound PATCH {} requestBody → {} (fallback)", path, patchSchemaName);
                 }
                 if (bindOperationResponseFromBackend(pathItem.getPatch(), schemaName, openApi, aliasContext.getControllerName())) {
                     responseBindCount++;
@@ -5208,6 +5287,51 @@ public class OasTransformationEngine {
         }
         
         return false;
+    }
+    
+    /**
+     * Fallback for request bodies when no domain schema exists for the alias (e.g., a through
+     * alias without a {@code schema} block). Registers the operation's current (backend-shaped)
+     * request body under {@code schemaName} without {@code _kind} — the kind is implied by the
+     * route — and binds the operation to it, mirroring the GET response fallback.
+     *
+     * @return true if the request body was bound to the fallback schema
+     */
+    @SuppressWarnings({"rawtypes"})
+    private boolean createAndBindRequestBodyFallback(Operation operation, String schemaName,
+                                                      OpenAPI openApi, String controllerName) {
+        if (operation == null || operation.getRequestBody() == null
+                || operation.getRequestBody().getContent() == null || openApi == null) {
+            return false;
+        }
+
+        Content content = operation.getRequestBody().getContent();
+        io.swagger.v3.oas.models.media.MediaType mediaType = content.get("application/json");
+        if (mediaType == null) {
+            mediaType = content.values().stream().findFirst().orElse(null);
+        }
+        if (mediaType == null || mediaType.getSchema() == null) {
+            return false;
+        }
+
+        if (openApi.getComponents() == null) {
+            openApi.setComponents(new Components());
+        }
+        if (openApi.getComponents().getSchemas() == null) {
+            openApi.getComponents().setSchemas(new LinkedHashMap<>());
+        }
+        Map<String, Schema> schemas = openApi.getComponents().getSchemas();
+
+        if (!schemas.containsKey(schemaName)) {
+            Schema<?> resolved = resolveSchemaRef(openApi, mediaType.getSchema());
+            Schema<?> cloned = cloneSchema(resolved != null ? resolved : mediaType.getSchema());
+            removeKindFromSchema(cloned);
+            ensureRecordTypeExtension(cloned, controllerName);
+            schemas.put(schemaName, cloned);
+            log.debug("Created request schema '{}' from raw backend request body (no domain schema available)", schemaName);
+        }
+
+        return bindOperationRequestBody(operation, schemaName, openApi);
     }
     
     /**
@@ -5535,7 +5659,7 @@ public class OasTransformationEngine {
          * because there are no alias-specific nested schemas defined.
          */
         public String getSchemaName() {
-            String kindName = kind.substring(0, 1).toUpperCase() + kind.substring(1);
+            String kindName = capitalizeFirst(kind);
             
             // For base controller paths (parentAlias matches the controller path like "entities"),
             // children/parents should use the simple type name (Entity, List, etc.)
@@ -5554,7 +5678,7 @@ public class OasTransformationEngine {
                 }
                 
                 // Alias-specific nested schemas: BooksChildChapter, BooksParentAuthor
-                String parentName = parentAlias.substring(0, 1).toUpperCase() + parentAlias.substring(1);
+                String parentName = capitalizeFirst(parentAlias);
                 return parentName + hierarchyType + kindName;
             }
             return kindName;
